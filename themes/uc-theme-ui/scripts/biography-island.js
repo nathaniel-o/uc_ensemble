@@ -1,15 +1,29 @@
 (function () {
-	var NARROW = '(max-width: 600px), (orientation: portrait)';
+	var PHONE = '(max-width: 600px)';
 	var MIN_SIDE = 8;
 
-	function sourceText(p) {
-		p.querySelectorAll('.bio-shim').forEach(function (shim) {
-			shim.remove();
+	function rowCopy(row) {
+		var ps = [];
+		row.querySelectorAll('p').forEach(function (p) {
+			if (p.closest('figure') || p.closest('.bio-flow')) {
+				return;
+			}
+			ps.push(p);
 		});
-		if (!p.dataset.bioSource) {
-			p.dataset.bioSource = p.textContent.replace(/\s+/g, ' ').trim();
+		return ps;
+	}
+
+	function sourceText(row) {
+		if (!row.dataset.bioSource) {
+			var parts = rowCopy(row).map(function (p) {
+				p.querySelectorAll('.bio-shim').forEach(function (shim) {
+					shim.remove();
+				});
+				return p.textContent.replace(/\s+/g, ' ').trim();
+			}).filter(Boolean);
+			row.dataset.bioSource = parts.join(' ');
 		}
-		return p.dataset.bioSource;
+		return row.dataset.bioSource;
 	}
 
 	function pxVar(row, name) {
@@ -38,7 +52,7 @@
 	}
 
 	function teardown(row) {
-		row.classList.remove('is-island');
+		row.classList.remove('is-island', 'is-aside');
 		var flow = row.querySelector('.bio-flow');
 		if (flow) {
 			flow.remove();
@@ -53,7 +67,7 @@
 
 	function layoutRow(row) {
 		window.__bio = window.__bio || [];
-		var p = row.querySelector('p');
+		var p = rowCopy(row)[0];
 		var figure = row.querySelector('figure.wrap-photos');
 		if (!p || !figure) {
 			window.__bio.push('missing');
@@ -70,12 +84,12 @@
 
 		teardown(row);
 
-		if (window.matchMedia(NARROW).matches) {
-			window.__bio.push('narrow');
+		if (window.matchMedia(PHONE).matches) {
+			window.__bio.push('phone');
 			return;
 		}
 
-		var text = sourceText(p);
+		var text = sourceText(row);
 		var words = text.split(/\s+/).filter(Boolean);
 		if (!words.length) {
 			window.__bio.push('no-words');
@@ -122,8 +136,17 @@
 		var minSide = widthOf(new Array(MIN_SIDE + 1).join('n'));
 
 		if (sideW < minSide) {
-			window.__bio.push('side ' + Math.round(sideW) + '<' + Math.round(minSide) + ' inner ' + Math.round(inner) + ' hole ' + Math.round(holeW));
 			flow.remove();
+			/* Two side columns do not fit. One column beside the photo
+			   still can: text left for Julia, text right for Nathaniel.
+			   Narrower than that stays a vertical stack. */
+			var beside = inner - (imgW || 0) - gap * 2;
+			if (beside >= minSide * 1.5) {
+				row.classList.add('is-aside');
+				window.__bio.push('aside ' + Math.round(beside) + ' side ' + Math.round(sideW) + '<' + Math.round(minSide));
+			} else {
+				window.__bio.push('stack beside ' + Math.round(beside) + ' side ' + Math.round(sideW) + '<' + Math.round(minSide));
+			}
 			return;
 		}
 
@@ -231,7 +254,7 @@
 		document.fonts.ready.then(schedule);
 	}
 	if (window.matchMedia) {
-		window.matchMedia(NARROW).addEventListener('change', schedule);
+		window.matchMedia(PHONE).addEventListener('change', schedule);
 	}
 
 	if (window.MutationObserver) {

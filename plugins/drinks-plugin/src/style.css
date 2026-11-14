@@ -1122,6 +1122,19 @@ figure.landscape:has(> img[style*="border"]),
     padding: 1em;
 }
 
+.pop-off > .drinks-drink-post-content__description {
+    display: block;
+    width: 100%;
+    margin: 1.1em 0 0;
+    padding: 0 0.25em;
+    box-sizing: border-box;
+    text-align: center;
+    color: var(--details-clr-bone-white, #fff3e0);
+    font-family: "Gill Sans MT", sans-serif;
+    font-size: 1.05rem;
+    line-height: 1.45;
+}
+
 .pop-off img {
     width: 100%;
     height: auto;

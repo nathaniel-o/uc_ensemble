@@ -2,11 +2,11 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "drinks/drink-post-content",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"title": "Drink Post Content",
 	"category": "theme",
 	"icon": "coffee",
-	"description": "Drink image, title, and metadata list for single drink posts.",
+	"description": "Drink image, title, description, and metadata list for single drink posts.",
 	"keywords": [ "drink", "cocktail", "metadata", "pop-out" ],
 	"textdomain": "drinks-plugin",
 	"usesContext": [ "postId", "postType" ],
@@ -22,6 +22,10 @@
 		"imageAlt": {
 			"type": "string",
 			"default": ""
+		},
+		"description": {
+			"type": "string",
+			"default": ""
 		}
 	},
 	"supports": {
@@ -31,5 +35,6 @@
 		"multiple": false
 	},
 	"editorScript": "drinks-drink-post-content-editor",
+	"editorStyle": "file:./editor.css",
 	"render": "file:./render.php"
 }

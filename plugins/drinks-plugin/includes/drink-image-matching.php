@@ -524,6 +524,19 @@ function drinks_post_has_drink_taxonomy($post_id) {
 }
 
 /**
+ * True when the post body includes the drink-post-content block.
+ * New drink posts use that block before a Drinks term is assigned.
+ */
+function drinks_post_uses_drink_post_content($post_id) {
+    $post_id = (int) $post_id;
+    $post = $post_id > 0 ? get_post($post_id) : null;
+
+    return $post
+        && is_string($post->post_content)
+        && strpos($post->post_content, 'wp:drinks/drink-post-content') !== false;
+}
+
+/**
  * Attachment ID from a core/image block render (attrs, then wp-image-N).
  */
 function drinks_get_attachment_id_from_image_block($block_content, $block = array()) {

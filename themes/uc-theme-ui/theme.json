@@ -894,6 +894,10 @@
 		{
 			"name": "biographies",
 			"title": "Biographies"
+		},
+		{
+			"name": "text-photo-island-flow",
+			"title": "text-photo-island-flow"
 		}
 	]
 }

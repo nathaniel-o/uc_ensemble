@@ -496,7 +496,15 @@ function uc_single_drink_body_class( $classes ) {
 
 function uc_is_single_drink_post( $post_id = null ) {
 	$post_id = $post_id ?: get_queried_object_id();
-	return is_singular( 'post' ) && $post_id && has_term( '', 'drinks', $post_id );
+	if ( ! is_singular( 'post' ) || ! $post_id ) {
+		return false;
+	}
+	if ( has_term( '', 'drinks', $post_id ) ) {
+		return true;
+	}
+
+	return function_exists( 'drinks_post_uses_drink_post_content' )
+		&& drinks_post_uses_drink_post_content( $post_id );
 }
 
 // Return Drink Category if page is Single Post, else trim "-cocktails" from Page Slug

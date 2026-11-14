@@ -3,7 +3,7 @@
 * Plugin Name: Drinks Plugin
 * Plugin URI: notyet
 * Description: Jetpack-based Lightbox & Image Carousel fn, with custom Drink [Post] Selection & Styles. Drink Posts taxonomy defined ___ ? 
-* Version: 1.0.14
+ * Version: 1.0.16
 * Author: Nathaniel
 * License: GPL v2 or later
 * Text Domain: drinks-plugin
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('DRINKS_PLUGIN_VERSION', '1.0.14');
+define('DRINKS_PLUGIN_VERSION', '1.0.16');
 define('DRINKS_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('DRINKS_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -71,6 +71,8 @@ class DrinksPlugin {
         // Admin: meta box and saving for drink metadata
         add_action('add_meta_boxes', array($this, 'add_drink_meta_box'));
         add_action('save_post', array($this, 'save_drink_meta'));
+        add_action('save_post', array($this, 'sync_drink_description_to_aioseo'), 20, 2);
+        add_action('rest_after_insert_post', array($this, 'sync_drink_description_to_aioseo_after_rest'), 20, 3);
         
         // Admin: sync metadata functionality
         add_action('wp_ajax_sync_drinks_metadata', array($this, 'handle_sync_drinks_metadata'));
@@ -96,7 +98,7 @@ class DrinksPlugin {
         }
 
         $post_id = get_queried_object_id();
-        if ($post_id && drinks_post_has_drink_taxonomy($post_id)) {
+        if ($post_id && (drinks_post_has_drink_taxonomy($post_id) || drinks_post_uses_drink_post_content($post_id))) {
             return '';
         }
 
@@ -820,6 +822,166 @@ class DrinksPlugin {
             }
 
             /**
+             * Description is only for the drink's own page, under the photo and metadata list.
+             * Carousel, pop-out, search, and filter links use other renderers and must not include it.
+             *
+             * @param int $post_id Drink post ID.
+             * @return bool
+             */
+            public function drink_post_description_is_for_this_page($post_id) {
+                $post_id = (int) $post_id;
+                return $post_id > 0 && is_singular('post') && (int) get_queried_object_id() === $post_id;
+            }
+
+            /**
+             * Post content with the drink description attribute removed.
+             * Search and carousel matching read post content; the description is not part of that corpus.
+             *
+             * @param string $content Raw post content.
+             * @return string
+             */
+            public function drink_content_without_description($content) {
+                if (!is_string($content) || $content === '' || strpos($content, '"description"') === false) {
+                    return $content;
+                }
+                if (strpos($content, 'wp:drinks/drink-post-content') === false) {
+                    return $content;
+                }
+
+                $blocks = parse_blocks($content);
+                $changed = false;
+                $strip = function (&$nodes) use (&$strip, &$changed) {
+                    foreach ($nodes as &$block) {
+                        if (!is_array($block)) {
+                            continue;
+                        }
+                        if (($block['blockName'] ?? '') === 'drinks/drink-post-content' && isset($block['attrs']['description'])) {
+                            unset($block['attrs']['description']);
+                            $changed = true;
+                        }
+                        if (!empty($block['innerBlocks']) && is_array($block['innerBlocks'])) {
+                            $strip($block['innerBlocks']);
+                        }
+                    }
+                };
+                $strip($blocks);
+
+                if (!$changed) {
+                    return $content;
+                }
+
+                return serialize_blocks($blocks);
+            }
+
+            /**
+             * Plain-text description from the drink-post-content block, shown at the bottom of the pattern.
+             *
+             * @param array $attributes Block attributes.
+             * @return string
+             */
+            public function render_drink_post_description($attributes = array()) {
+                $description = isset($attributes['description']) ? (string) $attributes['description'] : '';
+                $description = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags($description)));
+                if ($description === '') {
+                    return '';
+                }
+
+                return '<p class="drinks-drink-post-content__description">' . esc_html($description) . '</p>';
+            }
+
+            /**
+             * Description stored on the block comment, or null when the field was never saved.
+             *
+             * Missing attribute means an existing drink post. Do not treat the block default as a value.
+             *
+             * @param string $content Post content.
+             * @return string|null
+             */
+            public function drink_post_content_saved_description($content) {
+                if (!is_string($content) || strpos($content, 'wp:drinks/drink-post-content') === false) {
+                    return null;
+                }
+
+                $block = drinks_migrate_find_block(parse_blocks($content), 'drinks/drink-post-content');
+                if (!$block || !isset($block['attrs']) || !is_array($block['attrs'])) {
+                    return null;
+                }
+                if (!array_key_exists('description', $block['attrs'])) {
+                    return null;
+                }
+
+                $description = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags((string) $block['attrs']['description'])));
+                return sanitize_text_field($description);
+            }
+
+            /**
+             * Copy a saved drink description into All in One SEO after that plugin writes its own meta.
+             *
+             * @param int          $post_id Post ID.
+             * @param WP_Post|null $post    Post object.
+             */
+            public function sync_drink_description_to_aioseo($post_id, $post = null) {
+                static $syncing = false;
+                if ($syncing) {
+                    return;
+                }
+
+                $post_id = (int) $post_id;
+                if ($post_id <= 0 || wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
+                    return;
+                }
+                if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+                    return;
+                }
+
+                if (!$post instanceof WP_Post) {
+                    $post = get_post($post_id);
+                }
+                if (!$post || $post->post_type !== 'post') {
+                    return;
+                }
+
+                $description = $this->drink_post_content_saved_description($post->post_content);
+                if ($description === null || $description === '') {
+                    return;
+                }
+
+                if (!function_exists('aioseo') || !class_exists('\AIOSEO\Plugin\Common\Models\Post')) {
+                    return;
+                }
+
+                $aioseo_post = \AIOSEO\Plugin\Common\Models\Post::getPost($post_id);
+                $current = isset($aioseo_post->description) ? sanitize_text_field((string) $aioseo_post->description) : '';
+                if ($current === $description) {
+                    return;
+                }
+
+                $syncing = true;
+                try {
+                    \AIOSEO\Plugin\Common\Models\Post::savePost($post_id, array(
+                        'description' => $description,
+                    ));
+                } finally {
+                    $syncing = false;
+                }
+            }
+
+            /**
+             * Block editor saves AIOSEO meta after save_post. Write the description again once that finishes.
+             *
+             * @param WP_Post         $post     Inserted post.
+             * @param WP_REST_Request $request  Request.
+             * @param bool            $creating Whether this is a new post.
+             */
+            public function sync_drink_description_to_aioseo_after_rest($post, $request, $creating) {
+                unset($request, $creating);
+                if (!$post instanceof WP_Post) {
+                    return;
+                }
+                $this->sync_drink_description_to_aioseo($post->ID, $post);
+            }
+
+            /**
              * Render drink-post-content block on single drink posts.
              */
             public function render_drink_post_content($post_id, $inner_content = '', $attributes = array()) {
@@ -832,7 +994,10 @@ class DrinksPlugin {
 
                 $list_html = trim($inner_content);
                 if ($this->drink_metadata_list_is_placeholder($list_html)) {
-                    $list_html = $this->render_drink_metadata_list($post_id);
+                    $generated = $this->render_drink_metadata_list($post_id);
+                    if (stripos($generated, '<li') !== false) {
+                        $list_html = $generated;
+                    }
                 } else {
                     $list_html = $this->enhance_drink_metadata_list_html($list_html);
                 }
@@ -847,6 +1012,9 @@ class DrinksPlugin {
                 $html .= $list_html;
                 $html .= '</div>';
                 $html .= '</div>';
+                if ($this->drink_post_description_is_for_this_page($post_id)) {
+                    $html .= $this->render_drink_post_description($attributes);
+                }
                 $html .= '</div>';
 
                 return $html;
@@ -938,6 +1106,7 @@ class DrinksPlugin {
                 $html .= '</figure>';
                 $html .= '<div class="wp-block-media-text__content">';
                 $html .= $this->render_drink_post_title($post_id, $context['category_name'], $context['post_url']);
+                // Description stays on the drink page. Pop-out, carousel, and filter links do not include it.
                 $html .= $this->render_drink_metadata_list($post_id);
                 $html .= '</div>';
                 $html .= '</div>';
@@ -1299,7 +1468,7 @@ class DrinksPlugin {
                 $parts = array(
                     $drink['title'],
                     $drink['excerpt'],
-                    $drink['content'],
+                    $this->drink_content_without_description(isset($drink['content']) ? $drink['content'] : ''),
                     $drink['thumbnail_alt'],
                     $drink['thumbnail_title'],
                     $drink['thumbnail_caption'],

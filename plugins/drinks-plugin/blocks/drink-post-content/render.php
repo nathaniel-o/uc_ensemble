@@ -16,7 +16,7 @@ if ( ! $post_id && ! empty( $block->context['postId'] ) ) {
 	$post_id = (int) $block->context['postId'];
 }
 
-if ( ! $post_id || ! has_term( '', 'drinks', $post_id ) ) {
+if ( ! $post_id ) {
 	echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	return;
 }

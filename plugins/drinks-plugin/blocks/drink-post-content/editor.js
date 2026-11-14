@@ -1,5 +1,5 @@
 /**
- * Drink Post Content — image picker + metadata list.
+ * Drink Post Content — image picker, description, and metadata list.
  */
 ( function ( wp ) {
 	if ( ! wp || ! wp.blocks || ! wp.blockEditor || ! wp.element || ! wp.components ) {
@@ -12,8 +12,65 @@
 	var MediaUpload = wp.blockEditor.MediaUpload;
 	var MediaUploadCheck = wp.blockEditor.MediaUploadCheck;
 	var Button = wp.components.Button;
+	var RichText = wp.blockEditor.RichText;
 	var createElement = wp.element.createElement;
+	var useEffect = wp.element.useEffect;
 	var __ = wp.i18n.__;
+
+	function findAioseoPostEditorStore() {
+		var roots = document.querySelectorAll(
+			'#aioseo-post-settings-metabox, .aioseo-app, .aioseo-post-settings'
+		);
+		for ( var i = 0; i < roots.length; i++ ) {
+			var inst = roots[ i ].__vueParentComponent;
+			var guard = 0;
+			while ( inst && guard < 40 ) {
+				var setup = inst.setupState;
+				if (
+					setup &&
+					setup.postEditorStore &&
+					typeof setup.postEditorStore.updateDescription === 'function'
+				) {
+					return setup.postEditorStore;
+				}
+				inst = inst.parent;
+				guard++;
+			}
+		}
+		return null;
+	}
+
+	function syncAioseoDescription( text ) {
+		var plain = ( text || '' ).replace( /<[^>]*>/g, '' ).replace( /\s+/g, ' ' ).trim();
+		if ( ! plain ) {
+			return;
+		}
+
+		var store = findAioseoPostEditorStore();
+		if ( store ) {
+			store.updateDescription( plain );
+			if ( typeof store.savePostState === 'function' ) {
+				store.savePostState();
+			}
+			return;
+		}
+
+		if ( window.aioseo && window.aioseo.currentPost ) {
+			window.aioseo.currentPost.description = plain;
+		}
+
+		var input = document.getElementById( 'aioseo-post-settings' );
+		if ( ! input || ! input.value ) {
+			return;
+		}
+		try {
+			var data = JSON.parse( input.value );
+			if ( data && typeof data === 'object' ) {
+				data.description = plain;
+				input.value = JSON.stringify( data );
+			}
+		} catch ( e ) {}
+	}
 
 	var LIST_TEMPLATE = [
 		[
@@ -38,6 +95,13 @@
 			var imageId = attributes.imageId || 0;
 			var imageUrl = attributes.imageUrl || '';
 			var imageAlt = attributes.imageAlt || '';
+			var description = attributes.description || '';
+
+			useEffect( function () {
+				if ( description ) {
+					syncAioseoDescription( description );
+				}
+			}, [] );
 
 			var blockProps = useBlockProps( {
 				className: 'drinks-drink-post-content-editor pop-off',
@@ -140,7 +204,22 @@
 							templateLock: false,
 						} )
 					)
-				)
+				),
+				createElement( RichText, {
+					tagName: 'p',
+					className: 'drinks-drink-post-content__description',
+					value: description,
+					allowedFormats: [],
+					placeholder: __(
+						'Description — also fills this page’s meta description',
+						'drinks-plugin'
+					),
+					onChange: function ( value ) {
+						var plain = ( value || '' ).replace( /<[^>]*>/g, '' );
+						setAttributes( { description: plain } );
+						syncAioseoDescription( plain );
+					},
+				} )
 			);
 		},
 		save: function () {

@@ -2,7 +2,7 @@
 /**
  * Title: Drink Post Content
  * Slug: uc-theme-ui/drink-post-content
- * Description: Drink image, title, and metadata list — list items summon filtered carousels
+ * Description: Drink image, title, description, and metadata list — list items summon filtered carousels
  * Categories: drinks, content
  * Viewport Width: 1200
  * Block Types: core/post-content
