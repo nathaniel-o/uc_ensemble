@@ -1,0 +1,11 @@
+.drinks-drink-post-content__description {
+	width: 100%;
+	margin: 1rem 0 0;
+	min-height: 1.4em;
+	text-align: center;
+}
+
+.drinks-drink-post-content__description:empty::before,
+.drinks-drink-post-content__description[data-rich-text-placeholder]::before {
+	color: #757575;
+}
