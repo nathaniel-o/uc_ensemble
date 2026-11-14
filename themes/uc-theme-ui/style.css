@@ -1027,12 +1027,17 @@ h2.wp-block-heading.has-text-align-center {
 		.bioJRA,
 		.biographies .bioJRA,
 		.bioNSO,
-		.biographies .bioNSO{
+		.biographies .bioNSO,
+		.text-photo-island-flow .island-text{
 			width: auto;
 			max-width: none;
 			float: none;
 			text-align: justify;
 			hyphens: manual;
+		}
+		.text-photo-island-flow .bio-row > .bio-flow {
+			margin-block-start: 0;
+			margin-block-end: 0;
 		}
 
 		.biographies .bio-row {
@@ -2505,7 +2510,8 @@ h2.wp-block-heading.has-text-align-center {
 	.bioJRA,
 	.biographies .bioJRA,
 	.bioNSO,
-	.biographies .bioNSO{
+	.biographies .bioNSO,
+	.text-photo-island-flow .island-text{
 		width: auto;
 		max-width: none;
 		float: none;
