@@ -3,6 +3,44 @@
 	"version": 3,
 	"settings": {
 		"appearanceTools": true,
+		"border": {
+			"color": true,
+			"radius": true,
+			"style": true,
+			"width": true,
+			"radiusSizes": [
+				{
+					"name": "None",
+					"slug": "none",
+					"size": "0px"
+				},
+				{
+					"name": "Small",
+					"slug": "small",
+					"size": "4px"
+				},
+				{
+					"name": "Medium",
+					"slug": "medium",
+					"size": "8px"
+				},
+				{
+					"name": "Large",
+					"slug": "large",
+					"size": "16px"
+				},
+				{
+					"name": "Extra Large",
+					"slug": "xl",
+					"size": "24px"
+				},
+				{
+					"name": "Full",
+					"slug": "full",
+					"size": "9999px"
+				}
+			]
+		},
 		"color": {
 			"defaultDuotone": false,
 			"defaultGradients": false,
@@ -51,7 +89,7 @@
 			]
 		},
 		"layout": {
-			"contentSize": "100vw", 
+			"contentSize": "100%", 
 			"wideSize": "1340px"
 		},
 		"spacing": {
@@ -776,9 +814,12 @@
 				"color": {
 					"text": "currentColor"
 				},
+				"typography": {
+					"textDecoration": "underline"
+				},
 				":hover": {
 					"typography": {
-						"textDecoration": "none"
+						"textDecoration": "underline"
 					}
 				}
 			}
@@ -789,6 +830,11 @@
 			"area": "header",
 			"name": "header",
 			"title": "Header"
+		},
+		{
+			"area": "uncategorized",
+			"name": "site-ribbon",
+			"title": "Site Ribbon"
 		},
 		{
 			"area": "header",
@@ -826,13 +872,32 @@
 			"title": "UC Query Test Man",
 			"area": "uncategorized",
 			"inserter":true
-		  }
+		  },
+		{
+			"name": "uc-comments",
+			"title": "UC Comments",
+			"area": "uncategorized"
+		}
 	],
 	"customTemplates": [
 		{
 			"name": "page-no-title",
 			"postTypes": ["page"],
 			"title": "Page No Title"
+		}
+	],
+	"blockPatterns": [
+		{
+			"name": "uc-home-btn",
+			"title": "Home Button"
+		},
+		{
+			"name": "biographies",
+			"title": "Biographies"
+		},
+		{
+			"name": "text-photo-island-flow",
+			"title": "text-photo-island-flow"
 		}
 	]
 }

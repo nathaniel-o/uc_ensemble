@@ -1,0 +1,189 @@
+.uc-drink-gallery-page {
+	width: 100%;
+	max-width: 100vw;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item.is-filtered-out {
+	display: none !important;
+}
+
+/* Season filter / feel buttons */
+.uc-drink-gallery-season-nav {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.75rem 1rem;
+	margin: 0 auto 1.75rem;
+	padding: 0 1rem;
+	max-width: 48rem;
+}
+
+.uc-drink-gallery-season-btn {
+	appearance: none;
+	cursor: pointer;
+	font-family: var(--std-baskerville-font, "Libre Baskerville", serif);
+	font-size: 0.95rem;
+	line-height: 1.2;
+	padding: 0.55rem 1.1rem;
+	border: medium solid currentColor;
+	background: transparent;
+	color: inherit;
+	opacity: 0.85;
+	transition: opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.uc-drink-gallery-season-btn:hover,
+.uc-drink-gallery-season-btn:focus-visible {
+	opacity: 1;
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.uc-drink-gallery-season-btn.is-active {
+	opacity: 1;
+	background: color-mix(in srgb, currentColor 18%, transparent);
+	font-weight: 600;
+}
+
+/*
+ * Beat theme .image-gallery { display:flex } and figure { margin:2% }
+ * Fixed 4-col grid, equal tile width, 4:3 crop via object-fit:cover
+ */
+.image-gallery.uc-drink-gallery-grid {
+	--uc-tile-width: 13.75rem;
+	--uc-tile-gap: 1.25rem;
+	--uc-gallery-columns: 4;
+	display: grid !important;
+	flex-wrap: unset !important;
+	align-content: unset !important;
+	grid-template-columns: repeat(var(--uc-gallery-columns), var(--uc-tile-width)) !important;
+	justify-content: center !important;
+	column-gap: var(--uc-tile-gap);
+	row-gap: 1rem;
+	width: 100%;
+	max-width: calc(
+		var(--uc-gallery-columns) * var(--uc-tile-width) + (var(--uc-gallery-columns) - 1) * var(--uc-tile-gap)
+	);
+	margin: 0 auto 2rem !important;
+	padding: 0;
+	align-items: start;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item {
+	box-sizing: border-box;
+	width: var(--uc-tile-width);
+	max-width: var(--uc-tile-width);
+	min-width: var(--uc-tile-width);
+	margin: 0 !important;
+	flex-direction: unset !important;
+	overflow: hidden;
+	position: relative;
+	transition: opacity 0.2s ease, box-shadow 0.2s ease, margin-top 0.2s ease;
+}
+
+/* Seasonal column stagger (4-col desktop) — mirrors theme column offsets */
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 2) {
+	margin-top: 3em !important;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 3) {
+	margin-top: 6em !important;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 4) {
+	margin-top: 9em !important;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item a {
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	line-height: 0;
+	overflow: hidden;
+	text-decoration: none;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: 100%;
+	object-fit: cover;
+	object-position: center center;
+	border: none;
+	border-radius: 0;
+	transition: transform 0.25s ease;
+}
+
+/*
+ * UC Gallery Body (season buttons): near-natural tile proportions.
+ * Width fills the column; height follows the photo up to a cap so portraits
+ * do not tower over the grid. Default gallery (TESTNOPUBLISH) keeps 4:3 cover.
+ */
+.uc-drink-gallery--season-buttons .image-gallery.uc-drink-gallery-grid .gallery-drink-item a {
+	aspect-ratio: auto;
+	height: auto;
+	max-height: 20rem;
+	overflow: hidden;
+}
+
+.uc-drink-gallery--season-buttons .image-gallery.uc-drink-gallery-grid .gallery-drink-item img {
+	width: 100%;
+	height: auto;
+	max-height: 20rem;
+	object-fit: cover;
+	object-position: center center;
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item:hover img {
+	transform: scale(1.05);
+}
+
+/* Override theme .image-gallery img:hover scale(1.1) */
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item img:hover {
+	transform: scale(1.05);
+}
+
+.image-gallery.uc-drink-gallery-grid .gallery-drink-item:not([data-gallery-category]) {
+	border: var(--std-border);
+	box-shadow: 1px 3px 14px #ccccff;
+}
+
+.drink-gallery-empty {
+	grid-column: 1 / -1;
+	margin: 2rem;
+	text-align: center;
+}
+
+@media (max-width: 960px) {
+	.image-gallery.uc-drink-gallery-grid {
+		--uc-gallery-columns: 2;
+		grid-template-columns: repeat(2, var(--uc-tile-width)) !important;
+		max-width: calc(2 * var(--uc-tile-width) + var(--uc-tile-gap));
+	}
+
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 2),
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 3),
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 4) {
+		margin-top: 0 !important;
+	}
+
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(2n + 2) {
+		margin-top: 4em !important;
+	}
+}
+
+@media (max-width: 480px) {
+	.image-gallery.uc-drink-gallery-grid {
+		--uc-gallery-columns: 1;
+		grid-template-columns: var(--uc-tile-width) !important;
+		max-width: var(--uc-tile-width);
+	}
+
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(2n + 2),
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 2),
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 3),
+	.image-gallery.uc-drink-gallery-grid .gallery-drink-item:nth-child(4n + 4) {
+		margin-top: 0 !important;
+	}
+}
