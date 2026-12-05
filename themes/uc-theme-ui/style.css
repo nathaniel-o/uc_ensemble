@@ -1423,7 +1423,7 @@ h2.wp-block-heading.has-text-align-center {
 		/*    Search Bar not too wide  */ 
 		.wp-block-search {
 			max-width: 800px;
-			margin: 2em;
+			margin: 2em auto;
 			justify-self: center;
 		}
 
