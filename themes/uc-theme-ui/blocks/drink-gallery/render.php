@@ -13,6 +13,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $columns = isset( $attributes['columns'] ) ? max( 1, min( 6, (int) $attributes['columns'] ) ) : 4;
 $shuffle = ! isset( $attributes['shuffle'] ) || $attributes['shuffle'];
+$show_season_buttons = ! empty( $attributes['showSeasonButtons'] );
+
+$filter_term = isset( $attributes['filterTerm'] ) ? sanitize_key( $attributes['filterTerm'] ) : 'all';
+$allowed_terms = array( 'all', 'springtime', 'summertime', 'autumnal', 'winter' );
+if ( ! in_array( $filter_term, $allowed_terms, true ) ) {
+	$filter_term = 'all';
+}
+
+$background_color = isset( $attributes['backgroundColor'] ) ? uc_sanitize_gallery_feel_color( $attributes['backgroundColor'] ) : '';
+$font_color       = isset( $attributes['fontColor'] ) ? uc_sanitize_gallery_feel_color( $attributes['fontColor'] ) : '';
+$highlight_color  = isset( $attributes['highlightColor'] ) ? uc_sanitize_gallery_feel_color( $attributes['highlightColor'] ) : '';
 
 $uid = ! empty( $attributes['anchor'] )
 	? sanitize_html_class( $attributes['anchor'] )
@@ -25,15 +36,60 @@ $data = uc_get_gallery_drink_items( $shuffle );
 $gallery_drinks = $data['drinks'];
 $css_categories = $data['css_categories'];
 
+$season_buttons = array(
+	'all'        => __( 'All', 'untouchedcocktails-theme' ),
+	'springtime' => __( 'Springtime', 'untouchedcocktails-theme' ),
+	'summertime' => __( 'Summertime', 'untouchedcocktails-theme' ),
+	'autumnal'   => __( 'Autumnal', 'untouchedcocktails-theme' ),
+	'winter'     => __( 'Winter', 'untouchedcocktails-theme' ),
+);
+
+$wrapper_classes = 'tier-one source-library uc-drink-gallery-page';
+if ( $show_season_buttons ) {
+	$wrapper_classes .= ' uc-drink-gallery--season-buttons';
+}
+
 $wrapper_attrs = get_block_wrapper_attributes(
 	array(
 		'id'    => $uid . '-wrap',
-		'class' => 'tier-one source-library uc-drink-gallery-page',
+		'class' => $wrapper_classes,
 	)
 );
 ?>
 
-<div <?php echo $wrapper_attrs; ?> data-uc-gallery-filter="1">
+<div
+	<?php echo $wrapper_attrs; ?>
+	data-uc-gallery-filter="1"
+	data-uc-filter-term="<?php echo esc_attr( $filter_term ); ?>"
+	<?php if ( $show_season_buttons ) : ?>
+		data-uc-season-buttons="1"
+	<?php endif; ?>
+	<?php if ( $background_color ) : ?>
+		data-uc-bg-color="<?php echo esc_attr( $background_color ); ?>"
+	<?php endif; ?>
+	<?php if ( $font_color ) : ?>
+		data-uc-font-color="<?php echo esc_attr( $font_color ); ?>"
+	<?php endif; ?>
+	<?php if ( $highlight_color ) : ?>
+		data-uc-highlight-color="<?php echo esc_attr( $highlight_color ); ?>"
+	<?php endif; ?>
+	style="--uc-gallery-columns: <?php echo esc_attr( (string) $columns ); ?>;"
+>
+
+	<?php if ( $show_season_buttons ) : ?>
+		<nav class="uc-drink-gallery-season-nav" aria-label="<?php esc_attr_e( 'Seasonal gallery filters', 'untouchedcocktails-theme' ); ?>">
+			<?php foreach ( $season_buttons as $season_id => $label ) : ?>
+				<button
+					type="button"
+					class="uc-drink-gallery-season-btn<?php echo ( $filter_term === $season_id ) ? ' is-active' : ''; ?>"
+					data-uc-season="<?php echo esc_attr( $season_id ); ?>"
+					aria-pressed="<?php echo ( $filter_term === $season_id ) ? 'true' : 'false'; ?>"
+				>
+					<?php echo esc_html( $label ); ?>
+				</button>
+			<?php endforeach; ?>
+		</nav>
+	<?php endif; ?>
 
 	<div
 		id="<?php echo esc_attr( $gallery_id ); ?>"

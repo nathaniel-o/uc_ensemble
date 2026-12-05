@@ -853,6 +853,8 @@ function shouldSkipOrientationDetection(imageElement) {
     const skipSelectors = [
         '.pop-off',
         '.wp-block-gallery',
+        // Gallery has its own sizing; global .portrait/.landscape + aspect-ratio
+        // letterboxes category-bordered tiles (side gaps inside the border).
         '.gallery-drink-item',
         '.uc-drink-gallery-grid',
         '.drinks-content-popout',
@@ -874,7 +876,11 @@ function cleanupSkippedOrientationClasses(imageElement) {
     container.classList.remove('portrait', 'landscape');
     imageElement.removeAttribute('width');
     imageElement.removeAttribute('height');
-    imageElement.style.aspectRatio = '';
+    // Keep primary-frame aspect from applyDrinkImageBorderFrame (data-orig-size).
+    // Clearing it lets a portrait srcset candidate resize the bordered box.
+    if (imageElement.getAttribute('data-uc-primary-frame') !== '1') {
+        imageElement.style.aspectRatio = '';
+    }
 }
 
 function syncImageAspectBox(imageElement) {
@@ -1689,8 +1695,7 @@ function drinksStyleImagesByPageID(variableID, targetContainer) {
         
         const shadowVar = `var(--${currentVariableID}-shadow)`;
 
-		// Apply border variable
-		img.style.border = borderVar;
+		applyDrinkImageBorderFrame(img, borderVar);
 
 		// 2 & 3. If image is in a figure with figcaption, style the caption
 		const figure = img.closest('figure');
@@ -1702,6 +1707,46 @@ function drinksStyleImagesByPageID(variableID, targetContainer) {
 			}
 		}
 	});
+}
+
+/**
+ * Apply category border on a frame locked to the primary attachment's aspect
+ * (data-orig-size), not whatever srcset candidate the browser picked.
+ * Matching portrait/rotated siblings stay in srcset for fallback; object-fit:cover
+ * fills the primary frame so the bordered box does not reshape or letterbox.
+ */
+function applyDrinkImageBorderFrame(img, borderVar) {
+	if (!img || !borderVar) {
+		return;
+	}
+
+	img.style.border = borderVar;
+	img.style.boxSizing = 'border-box';
+
+	const orig = (img.getAttribute('data-orig-size') || '').split(',');
+	const ow = parseInt(orig[0], 10);
+	const oh = parseInt(orig[1], 10);
+
+	if (ow > 0 && oh > 0) {
+		img.setAttribute('data-uc-primary-frame', '1');
+		img.style.aspectRatio = `${ow} / ${oh}`;
+		img.style.width = 'auto';
+		img.style.height = 'auto';
+		img.style.maxWidth = '100%';
+		img.style.maxHeight = 'var(--drink-image-max-height, 70vh)';
+		img.style.objectFit = 'cover';
+		img.style.objectPosition = 'center center';
+		return;
+	}
+
+	img.removeAttribute('data-uc-primary-frame');
+	// No primary dimensions: keep natural box, border outside content.
+	img.style.boxSizing = 'content-box';
+	img.style.width = 'auto';
+	img.style.height = 'auto';
+	img.style.maxWidth = '100%';
+	img.style.maxHeight = 'var(--drink-image-max-height, 70vh)';
+	img.style.objectFit = 'initial';
 }
 
 // Function to extract category code from image title/alt/filename
@@ -1765,14 +1810,24 @@ function applyLightboxPhotoBorder(targetImg, sourceImg) {
 		return;
 	}
 	const categoryCode = extractCategoryFromImage(sourceImg || targetImg);
+	let borderVar = '';
 	if (isSpringtimeDrinkCategory(categoryCode, sourceImg || targetImg)) {
-		targetImg.style.border = 'medium solid var(--springtime-shadow-true-color)';
+		borderVar = 'medium solid var(--springtime-shadow-true-color)';
+	} else if (categoryCode) {
+		const variableID = mapCategoryCodeToVariable(categoryCode);
+		borderVar = `var(--${variableID}-border)`;
+	}
+	if (!borderVar) {
 		return;
 	}
-	if (categoryCode) {
-		const variableID = mapCategoryCodeToVariable(categoryCode);
-		targetImg.style.border = `var(--${variableID}-border)`;
+	// Prefer primary dims from the source attachment when the lightbox clones a different currentSrc.
+	if (sourceImg && sourceImg !== targetImg) {
+		const orig = sourceImg.getAttribute('data-orig-size');
+		if (orig && !targetImg.getAttribute('data-orig-size')) {
+			targetImg.setAttribute('data-orig-size', orig);
+		}
 	}
+	applyDrinkImageBorderFrame(targetImg, borderVar);
 }
 
 const POPOUT_STD_SHADOW_CATEGORIES = ['summertime', 'romantic', 'winter'];

@@ -1536,7 +1536,8 @@ class Cocktail_Images_Module {
             return $sources;
         }
         
-        // Add matching images to srcset
+        // Add all matching images to srcset (fallback / alternate crops stay available).
+        // Display frame + border must follow the primary attachment — see drinksStyleImagesByPageID.
         foreach ($matching_images as $match) {
             // Get full-size URL (trimmed dimensions like in ucOneDrinkAllImages)
             $full_url = drinks_get_original_image_url($match['id']);

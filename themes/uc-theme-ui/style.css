@@ -131,9 +131,8 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
  		opacity: 0.3 ; 
 	}
 
+	/* Tile width/height come from functions.js (same values on seasonal pages + gallery feel). */
 	#springtime-svg-container svg {
-		width: 40%;
-		height: 40%;
 		position: absolute;
 	}
 	#springtime-svg-container svg path {
@@ -147,14 +146,10 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
 		
 	}
 	#summertime-svg-container svg {
-		width: 40%; /* Scale down */
-		height: 40%;
 		position: absolute;
-		/* no direct fill here; path rules below control color */
 	}
 	#summertime-svg-container svg path {
-		/* fill: var(--summertime-shadow-color) !important; */ /* Use the summertime shadow color */
-		fill: var(--summertime-shadow-color) !important; /* Use the springtime shadow color */
+		fill: var(--summertime-shadow-color) !important;
 	}
 	
 	/* Special Occasion uses same inline SVG container behavior as Springtime/Summertime */
@@ -164,8 +159,6 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
 		opacity: 0.5 ; /* Intentional ? */ 
 	}
 	#special-occasion-svg-container svg {
-		width: 40%;
-		height: 40%;
 		position: absolute;
 	}
 	#special-occasion-svg-container svg path {
@@ -1858,8 +1851,6 @@ h2.wp-block-heading.has-text-align-center {
 			flex-direction: row;
 
 		}
-
-		
 
 		
 		/* The Post Titles on Single.html*/

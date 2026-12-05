@@ -1,13 +1,13 @@
 {
-	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"$schema": "https://schemas.wordpress.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "uc/drink-gallery",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"title": "UC Drink Gallery",
 	"category": "theme",
 	"icon": "images-alt2",
-	"description": "Randomized drink-post gallery. Live-filters from the site search bar (keyup); Enter/Search still open the carousel.",
-	"keywords": [ "gallery", "drinks", "cocktails", "taxonomy", "uc" ],
+	"description": "Randomized drink-post gallery. Live-filters from the site search bar (keyup); optional seasonal buttons filter and switch page feel. Enter/Search still open the carousel.",
+	"keywords": [ "gallery", "drinks", "cocktails", "taxonomy", "uc", "seasonal" ],
 	"textdomain": "untouchedcocktails-theme",
 	"supports": {
 		"html": false,
@@ -23,6 +23,26 @@
 		"shuffle": {
 			"type": "boolean",
 			"default": true
+		},
+		"showSeasonButtons": {
+			"type": "boolean",
+			"default": false
+		},
+		"filterTerm": {
+			"type": "string",
+			"default": "all"
+		},
+		"backgroundColor": {
+			"type": "string",
+			"default": ""
+		},
+		"fontColor": {
+			"type": "string",
+			"default": ""
+		},
+		"highlightColor": {
+			"type": "string",
+			"default": ""
 		}
 	},
 	"style": "file:./style.css",

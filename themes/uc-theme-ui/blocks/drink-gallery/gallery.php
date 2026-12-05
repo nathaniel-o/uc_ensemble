@@ -3,6 +3,29 @@
  * Drink gallery helpers — used by the uc/drink-gallery dynamic block.
  */
 
+if ( ! function_exists( 'uc_sanitize_gallery_feel_color' ) ) {
+	/**
+	 * Allow hex colors and simple CSS color values from the block inspector.
+	 */
+	function uc_sanitize_gallery_feel_color( $color ) {
+		if ( $color === null || $color === '' ) {
+			return '';
+		}
+		$color = trim( (string) $color );
+		$hex   = sanitize_hex_color( $color );
+		if ( $hex ) {
+			return $hex;
+		}
+		if ( preg_match( '/^var\(\s*--[a-zA-Z0-9\-]+(?:\s*,\s*[^)]+)?\s*\)$/', $color ) ) {
+			return $color;
+		}
+		if ( preg_match( '/^(rgb|rgba|hsl|hsla)\(\s*[\d.%\s,\/]+\s*\)$/i', $color ) ) {
+			return $color;
+		}
+		return '';
+	}
+}
+
 if ( ! function_exists( 'uc_gallery_term_slug_to_css_id' ) ) {
 	/**
 	 * Map drinks taxonomy slug → style.css CSS-var prefix (mirrors uc_page_id mapping).

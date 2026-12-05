@@ -348,11 +348,12 @@ function uc_register_gallery_patterns() {
 // ===== WP_ENQUEUE_SCRIPTS HOOKS =====
 add_action( 'wp_enqueue_scripts', 'uc_enqueue_styles'  );
 function uc_enqueue_styles(){
+	$style_css = get_theme_file_path( 'style.css' );
 	wp_enqueue_style( 
 		'uc-theme-slug',
 		get_theme_file_uri( 'style.css' ),
 		array(),
-		wp_get_theme()->get( 'Version' ),
+		file_exists( $style_css ) ? (string) filemtime( $style_css ) : wp_get_theme()->get( 'Version' ),
 		'all', 
 	);
 
@@ -603,9 +604,27 @@ function uc_page_id() {
 
 
 function uc_sanitize_background_svg( $svg_content ) {
-	return preg_replace( '/(<svg\b[^>]*)\s+(width|height)="[^"]*"/i', '$1', $svg_content );
+	// Strip width/height on the root <svg> even when attributes wrap across lines.
+	for ( $i = 0; $i < 4; $i++ ) {
+		$next = preg_replace(
+			'/(<svg\b[^>]*?)\s+(width|height)="[^"]*"/is',
+			'$1',
+			$svg_content,
+			1
+		);
+		if ( $next === null || $next === $svg_content ) {
+			break;
+		}
+		$svg_content = $next;
+	}
+	return $svg_content;
 }
 
+/**
+ * Echo a fixed full-viewport SVG background container.
+ * Includes a <template class="uc-svg-pristine"> so JS can always re-tile
+ * from the same source markup a seasonal page has on first paint.
+ */
 function uc_echo_svg_background_container( $container_id, $svg_path ) {
 	if ( ! file_exists( $svg_path ) ) {
 		return;
@@ -613,8 +632,117 @@ function uc_echo_svg_background_container( $container_id, $svg_path ) {
 
 	$svg_content = uc_sanitize_background_svg( file_get_contents( $svg_path ) );
 	printf(
-		'<div id="%1$s" class="uc-svg-background" aria-hidden="true" style="position:fixed;inset:0;width:100%%;height:100%%;max-width:100vw;max-height:100vh;overflow:hidden;pointer-events:none;z-index:-1;">%2$s</div>',
+		'<div id="%1$s" class="uc-svg-background" aria-hidden="true" style="position:fixed;inset:0;width:100%%;height:100%%;max-width:100vw;max-height:100vh;overflow:hidden;pointer-events:none;z-index:-1;"><template class="uc-svg-pristine">%2$s</template>%2$s</div>',
 		esc_attr( $container_id ),
+		$svg_content
+	);
+}
+
+/**
+ * Whether post content includes uc/drink-gallery with seasonal buttons (or a non-all filter term).
+ */
+function uc_blocks_need_seasonal_feel_preload( $blocks ) {
+	if ( empty( $blocks ) || ! is_array( $blocks ) ) {
+		return false;
+	}
+
+	foreach ( $blocks as $block ) {
+		if ( ( $block['blockName'] ?? '' ) === 'uc/drink-gallery' ) {
+			$attrs = $block['attrs'] ?? array();
+			if ( ! empty( $attrs['showSeasonButtons'] ) ) {
+				return true;
+			}
+			$term = isset( $attrs['filterTerm'] ) ? sanitize_key( $attrs['filterTerm'] ) : 'all';
+			if ( $term && 'all' !== $term ) {
+				return true;
+			}
+		}
+		if ( ! empty( $block['innerBlocks'] ) && uc_blocks_need_seasonal_feel_preload( $block['innerBlocks'] ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+function uc_blocks_reference_uc_gallery_body_pattern( $blocks ) {
+	if ( empty( $blocks ) || ! is_array( $blocks ) ) {
+		return false;
+	}
+
+	foreach ( $blocks as $block ) {
+		$name = $block['blockName'] ?? '';
+		$attrs = $block['attrs'] ?? array();
+		if ( 'core/pattern' === $name && ( $attrs['slug'] ?? '' ) === 'uc-theme-ui/uc-gallery-body' ) {
+			return true;
+		}
+		if ( ! empty( $block['innerBlocks'] ) && uc_blocks_reference_uc_gallery_body_pattern( $block['innerBlocks'] ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+function uc_page_needs_seasonal_feel_preload() {
+	if ( ! is_singular() ) {
+		return false;
+	}
+	$post = get_post();
+	if ( ! $post || empty( $post->post_content ) ) {
+		return false;
+	}
+	if ( ! function_exists( 'parse_blocks' ) ) {
+		return false;
+	}
+
+	$blocks = parse_blocks( $post->post_content );
+	if ( uc_blocks_need_seasonal_feel_preload( $blocks ) ) {
+		return true;
+	}
+	return uc_blocks_reference_uc_gallery_body_pattern( $blocks );
+}
+
+function uc_get_seasonal_feel_svg_map() {
+	$theme_images = get_template_directory() . '/images/';
+	return array(
+		'springtime' => $theme_images . 'New Springtime background transparent.svg',
+		'summertime' => $theme_images . 'New Springtime background transparent.svg',
+		'autumnal'   => $theme_images . 'autumnal-bg.svg',
+		'winter'     => $theme_images . 'New Winter background transparent.svg',
+	);
+}
+
+function uc_echo_svg_background_container_ex( $container_id, $svg_path, $extra = array() ) {
+	if ( ! file_exists( $svg_path ) ) {
+		return;
+	}
+
+	$hidden      = ! empty( $extra['hidden'] );
+	$preload     = ! empty( $extra['preload'] );
+	$season      = isset( $extra['season'] ) ? sanitize_html_class( $extra['season'] ) : '';
+	$svg_content = uc_sanitize_background_svg( file_get_contents( $svg_path ) );
+
+	$style = 'position:fixed;inset:0;width:100%;height:100%;max-width:100vw;max-height:100vh;overflow:hidden;pointer-events:none;z-index:-1;';
+	if ( $hidden ) {
+		$style .= 'display:none;';
+	}
+
+	$class = 'uc-svg-background';
+	if ( $hidden ) {
+		$class .= ' uc-svg-background--inactive';
+	} else {
+		$class .= ' uc-svg-background--active';
+	}
+
+	printf(
+		'<div id="%1$s" class="%2$s" aria-hidden="%3$s"%4$s%5$s style="%6$s"><template class="uc-svg-pristine">%7$s</template>%7$s</div>',
+		esc_attr( $container_id ),
+		esc_attr( $class ),
+		$hidden ? 'true' : 'false',
+		$preload ? ' data-uc-season-preload="1"' : '',
+		$season ? ' data-uc-season="' . esc_attr( $season ) . '"' : '',
+		esc_attr( $style ),
 		$svg_content
 	);
 }
@@ -622,15 +750,20 @@ function uc_echo_svg_background_container( $container_id, $svg_path ) {
 // Insert background based on page ID (SVG overlays only - colors handled by JS)
 function uc_insert_background( $page_slug ) {
 	$theme_images = get_template_directory() . '/images/';
+	$inserted     = '';
 
 	if ( strpos( $page_slug, 'autumnal' ) !== false ) {
-		uc_echo_svg_background_container( 'autumnal-svg-container', $theme_images . 'autumnal-bg.svg' );
+		uc_echo_svg_background_container_ex( 'autumnal-svg-container', $theme_images . 'autumnal-bg.svg', array( 'season' => 'autumnal' ) );
+		$inserted = 'autumnal';
 	} elseif ( strpos( $page_slug, 'springtime' ) !== false ) {
-		uc_echo_svg_background_container( 'springtime-svg-container', $theme_images . 'New Springtime background transparent.svg' );
+		uc_echo_svg_background_container_ex( 'springtime-svg-container', $theme_images . 'New Springtime background transparent.svg', array( 'season' => 'springtime' ) );
+		$inserted = 'springtime';
 	} elseif ( strpos( $page_slug, 'summertime' ) !== false ) {
-		uc_echo_svg_background_container( 'summertime-svg-container', $theme_images . 'New Springtime background transparent.svg' );
+		uc_echo_svg_background_container_ex( 'summertime-svg-container', $theme_images . 'New Springtime background transparent.svg', array( 'season' => 'summertime' ) );
+		$inserted = 'summertime';
 	} elseif ( strpos( $page_slug, 'winter' ) !== false ) {
-		uc_echo_svg_background_container( 'winter-svg-container', $theme_images . 'New Winter background transparent.svg' );
+		uc_echo_svg_background_container_ex( 'winter-svg-container', $theme_images . 'New Winter background transparent.svg', array( 'season' => 'winter' ) );
+		$inserted = 'winter';
 	} elseif ( strpos( $page_slug, 'fireplace' ) !== false ) {
 		uc_echo_svg_background_container( 'fireplace-svg-container', $theme_images . 'New Fireplace background transparent.svg' );
 	} elseif ( strpos( $page_slug, 'special-occasion' ) !== false ) {
@@ -638,7 +771,33 @@ function uc_insert_background( $page_slug ) {
 	} elseif ( strpos( $page_slug, 'romantic' ) !== false ) {
 		uc_echo_svg_background_container( 'romantic-svg-container', $theme_images . 'New Romantic background transparent.svg' );
 	}
+
+	if ( uc_page_needs_seasonal_feel_preload() ) {
+		uc_preload_seasonal_feel_backgrounds( $inserted );
+	}
 	// Note: Background colors are handled by ucStyleBackground() JavaScript function
+}
+
+/**
+ * Preload the four calendar-season SVG containers so gallery buttons can switch feel client-side.
+ *
+ * @param string $already_inserted Season id already echoed for the URL page, if any.
+ */
+function uc_preload_seasonal_feel_backgrounds( $already_inserted = '' ) {
+	foreach ( uc_get_seasonal_feel_svg_map() as $season => $svg_path ) {
+		if ( $already_inserted && $season === $already_inserted ) {
+			continue;
+		}
+		uc_echo_svg_background_container_ex(
+			$season . '-svg-container',
+			$svg_path,
+			array(
+				'hidden'  => true,
+				'preload' => true,
+				'season'  => $season,
+			)
+		);
+	}
 }
 
 /*
