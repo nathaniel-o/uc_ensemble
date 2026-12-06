@@ -20,15 +20,14 @@
 !plugins/home-button/**
 !plugins/uc-home-button/
 !plugins/uc-home-button/**
-<<<<<<< HEAD
-=======
 !plugins/uc-words/
 !plugins/uc-words/**
+!plugins/uc-migrate/
+!plugins/uc-migrate/**
 
 # Never track Akismet (stock plugin; reinstall from wordpress.org)
 plugins/akismet/
 plugins/akismet/**
->>>>>>> 96247ab01ec07b1cfeca48211a16366e7c423334
 
 # Re-ignore dependency/build artifacts (must come after un-ignore rules)
 **/node_modules/

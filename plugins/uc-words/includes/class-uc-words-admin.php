@@ -123,7 +123,7 @@ class UC_Words_Admin {
 				</label>
 
 				<label for="uc-words-max-pages"><?php esc_html_e( 'Max pages', 'uc-words' ); ?></label>
-				<input type="number" id="uc-words-max-pages" name="max_pages" min="1" max="200" value="<?php echo esc_attr( (string) (int) $settings['max_pages'] ); ?>" />
+				<input type="number" id="uc-words-max-pages" name="max_pages" min="1" max="<?php echo esc_attr( (string) UC_WORDS_DEFAULT_MAX_PAGES ); ?>" value="<?php echo esc_attr( (string) (int) $settings['max_pages'] ); ?>" />
 
 				<label for="uc-words-top"><?php esc_html_e( 'Top words (0 = all)', 'uc-words' ); ?></label>
 				<input type="number" id="uc-words-top" name="top" min="0" value="100" />
@@ -137,6 +137,17 @@ class UC_Words_Admin {
 					<input type="checkbox" name="make_image" value="1" <?php checked( $this->runner->python_available() ); ?> />
 					<?php esc_html_e( 'Generate PNG word cloud (requires Python settings)', 'uc-words' ); ?>
 				</label>
+
+				<label>
+					<input type="checkbox" name="equal_size" value="1" />
+					<?php esc_html_e( 'Same size for every word (PNG)', 'uc-words' ); ?>
+				</label>
+
+				<label for="uc-words-width"><?php esc_html_e( 'Image width (px)', 'uc-words' ); ?></label>
+				<input type="number" id="uc-words-width" name="width" min="1" value="800" />
+
+				<label for="uc-words-height"><?php esc_html_e( 'Image height (px)', 'uc-words' ); ?></label>
+				<input type="number" id="uc-words-height" name="height" min="1" value="400" />
 
 				<p class="uc-words-actions">
 					<button type="submit" class="button button-primary"><?php esc_html_e( 'Run cloud', 'uc-words' ); ?></button>
@@ -191,7 +202,7 @@ class UC_Words_Admin {
 				<input type="text" id="uc-jargon-file" name="jargon_file" value="<?php echo esc_attr( $s['jargon_file'] ); ?>" />
 
 				<label for="uc-default-max"><?php esc_html_e( 'Default max pages', 'uc-words' ); ?></label>
-				<input type="number" id="uc-default-max" name="max_pages" min="1" max="200" value="<?php echo esc_attr( (string) (int) $s['max_pages'] ); ?>" />
+				<input type="number" id="uc-default-max" name="max_pages" min="1" max="<?php echo esc_attr( (string) UC_WORDS_DEFAULT_MAX_PAGES ); ?>" value="<?php echo esc_attr( (string) (int) $s['max_pages'] ); ?>" />
 
 				<label>
 					<input type="checkbox" name="prefer_python" value="1" <?php checked( ! empty( $s['prefer_python'] ) ); ?> />
@@ -224,10 +235,13 @@ class UC_Words_Admin {
 			array(
 				'source'     => $source,
 				'site'       => ! empty( $_POST['site'] ),
-				'max_pages'  => isset( $_POST['max_pages'] ) ? (int) $_POST['max_pages'] : 50,
+				'max_pages'  => isset( $_POST['max_pages'] ) ? (int) $_POST['max_pages'] : UC_WORDS_DEFAULT_MAX_PAGES,
 				'top'        => isset( $_POST['top'] ) ? (int) $_POST['top'] : 100,
 				'keep_stops' => ! empty( $_POST['keep_stops'] ),
 				'make_image' => ! empty( $_POST['make_image'] ),
+				'equal_size' => ! empty( $_POST['equal_size'] ),
+				'width'      => isset( $_POST['width'] ) ? max( 1, (int) $_POST['width'] ) : 800,
+				'height'     => isset( $_POST['height'] ) ? max( 1, (int) $_POST['height'] ) : 400,
 			)
 		);
 
@@ -261,7 +275,7 @@ class UC_Words_Admin {
 			'uc_words_script' => isset( $_POST['uc_words_script'] ) ? $this->sanitize_path( wp_unslash( $_POST['uc_words_script'] ) ) : '',
 			'jargon_file'     => isset( $_POST['jargon_file'] ) ? $this->sanitize_path( wp_unslash( $_POST['jargon_file'] ) ) : '',
 			'prefer_python'   => ! empty( $_POST['prefer_python'] ) ? 1 : 0,
-			'max_pages'       => isset( $_POST['max_pages'] ) ? max( 1, min( 200, (int) $_POST['max_pages'] ) ) : 50,
+			'max_pages'       => isset( $_POST['max_pages'] ) ? max( 1, min( UC_WORDS_DEFAULT_MAX_PAGES, (int) $_POST['max_pages'] ) ) : UC_WORDS_DEFAULT_MAX_PAGES,
 		);
 		update_option( 'uc_words_settings', $settings );
 

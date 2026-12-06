@@ -1,0 +1,104 @@
+(function () {
+	'use strict';
+
+	var form = document.getElementById('uc-migrate-chunk-form');
+	if (!form || typeof ucMigrate === 'undefined') {
+		return;
+	}
+
+	var fileInput = document.getElementById('uc-migrate-file');
+	var progress = document.getElementById('uc-migrate-chunk-progress');
+	var bar = document.getElementById('uc-migrate-chunk-bar');
+	var status = document.getElementById('uc-migrate-chunk-status');
+	var submitBtn = document.getElementById('uc-migrate-chunk-submit');
+
+	function uuid() {
+		if (window.crypto && crypto.randomUUID) {
+			return crypto.randomUUID();
+		}
+		return 'ucm-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+	}
+
+	function setProgress(pct, message) {
+		progress.hidden = false;
+		bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+		status.textContent = message || '';
+	}
+
+	function uploadChunk(file, uploadId, index, total) {
+		var start = index * ucMigrate.chunkSize;
+		var end = Math.min(file.size, start + ucMigrate.chunkSize);
+		var blob = file.slice(start, end);
+		var body = new FormData();
+		body.append('action', 'uc_migrate_chunk_upload');
+		body.append('nonce', ucMigrate.nonce);
+		body.append('upload_id', uploadId);
+		body.append('chunk_index', String(index));
+		body.append('chunk_total', String(total));
+		body.append('filename', file.name);
+		body.append('chunk', blob, file.name + '.part' + index);
+
+		return fetch(ucMigrate.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			body: body,
+		}).then(function (res) {
+			return res.json().then(function (data) {
+				if (!res.ok || !data || !data.success) {
+					var msg =
+						(data && data.data && data.data.message) ||
+						ucMigrate.i18n.error;
+					throw new Error(msg);
+				}
+				return data.data;
+			});
+		});
+	}
+
+	form.addEventListener('submit', function (event) {
+		event.preventDefault();
+		var file = fileInput.files && fileInput.files[0];
+		if (!file) {
+			alert('Choose a .zip file first.');
+			return;
+		}
+
+		var total = Math.max(1, Math.ceil(file.size / ucMigrate.chunkSize));
+		var uploadId = uuid();
+		var index = 0;
+
+		submitBtn.disabled = true;
+		setProgress(0, ucMigrate.i18n.uploading);
+
+		function next() {
+			return uploadChunk(file, uploadId, index, total).then(function (data) {
+				index += 1;
+				var pct = Math.round((index / total) * 100);
+				setProgress(pct, 'Uploaded chunk ' + index + ' / ' + total);
+
+				if (!data.done) {
+					return next();
+				}
+
+				setProgress(100, ucMigrate.i18n.done);
+
+				var oldEl = document.getElementById('uc-migrate-old-urls-chunk');
+				var newEl = document.getElementById('uc-migrate-new-url-chunk');
+				var swapEl = document.getElementById('uc-migrate-swap-files-chunk');
+				document.getElementById('uc-migrate-uploaded-file').value = data.filename;
+				document.getElementById('uc-migrate-uploaded-old').value = oldEl.value;
+				document.getElementById('uc-migrate-uploaded-new').value = newEl.value;
+				document.getElementById('uc-migrate-uploaded-swap').value = swapEl.checked
+					? '1'
+					: '';
+
+				document.getElementById('uc-migrate-import-uploaded-form').submit();
+			});
+		}
+
+		next().catch(function (err) {
+			submitBtn.disabled = false;
+			setProgress(0, err.message || ucMigrate.i18n.error);
+		});
+	});
+})();

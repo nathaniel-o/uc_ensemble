@@ -33,7 +33,7 @@ class UC_Words_Runner {
 				'uc_words_script' => '',
 				'jargon_file'     => '',
 				'prefer_python'   => 1,
-				'max_pages'       => 50,
+				'max_pages'       => UC_WORDS_DEFAULT_MAX_PAGES,
 			)
 		);
 	}
@@ -57,7 +57,7 @@ class UC_Words_Runner {
 	/**
 	 * Run cloud analysis.
 	 *
-	 * @param array $args source, site, max_pages, top, keep_stops, make_image.
+	 * @param array $args source, site, max_pages, top, keep_stops, make_image, equal_size, width, height.
 	 * @return array|WP_Error
 	 */
 	public function run_cloud( $args ) {
@@ -66,10 +66,13 @@ class UC_Words_Runner {
 			array(
 				'source'     => '',
 				'site'       => false,
-				'max_pages'  => 50,
+				'max_pages'  => UC_WORDS_DEFAULT_MAX_PAGES,
 				'top'        => 100,
 				'keep_stops' => false,
 				'make_image' => false,
+				'equal_size' => false,
+				'width'      => 800,
+				'height'     => 400,
 			)
 		);
 
@@ -152,6 +155,13 @@ class UC_Words_Runner {
 		if ( ! empty( $args['make_image'] ) ) {
 			$cmd[] = '-o';
 			$cmd[] = $png;
+			$cmd[] = '--width';
+			$cmd[] = (string) max( 1, (int) $args['width'] );
+			$cmd[] = '--height';
+			$cmd[] = (string) max( 1, (int) $args['height'] );
+			if ( ! empty( $args['equal_size'] ) ) {
+				$cmd[] = '--equal-size';
+			}
 		} else {
 			$cmd[] = '--counts-only';
 		}

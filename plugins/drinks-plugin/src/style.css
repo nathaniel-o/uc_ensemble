@@ -1135,10 +1135,25 @@ figure.landscape:has(> img[style*="border"]),
     line-height: 1.45;
 }
 
+/*
+ * Drink media-text images carry the category border on the <img>.
+ * Never stretch width:100% + object-fit:contain — that letterboxes
+ * left/right *inside* the border (core media-text also sets width:100%).
+ */
+.pop-off .wp-block-media-text__media {
+    width: fit-content;
+    max-width: 100%;
+    justify-self: center;
+    margin-inline: auto;
+}
+
+.pop-off .wp-block-media-text__media img,
 .pop-off img {
-    width: 100%;
+    width: auto;
+    max-width: 100%;
     height: auto;
-    object-fit: contain;
+    object-fit: cover;
+    box-sizing: border-box;
 }
 
 .tagged {
@@ -1227,10 +1242,13 @@ figure.landscape:has(> img[style*="border"]),
         padding: 1.25em;
     }
     
+    .pop-off .wp-block-media-text__media img,
     .pop-off img {
         max-height: 50vh;
-        width: 100%;
-        object-fit: contain;
+        width: auto;
+        max-width: 100%;
+        height: auto;
+        object-fit: cover;
     }
     
     .tagged {
@@ -1252,10 +1270,13 @@ figure.landscape:has(> img[style*="border"]),
         padding: 1.25em;
     }
     
+    .pop-off .wp-block-media-text__media img,
     .pop-off img {
         max-height: 50vh;
-        width: 100%;
-        object-fit: contain;
+        width: auto;
+        max-width: 100%;
+        height: auto;
+        object-fit: cover;
     }
     
     .pop-off .wp-block-media-text {
@@ -1993,11 +2014,14 @@ figure[data-cocktail-carousel="true"].portrait img {
         max-height: var(--drink-image-max-height, 70vh);
         width: auto;
         height: auto;
-        object-fit: contain;
+        object-fit: cover;
         object-position: center;
     }
 
     .drinks-content-popout .wp-block-media-text__media {
+        width: fit-content;
+        max-width: 100%;
+        margin-inline: auto;
         text-align: center;
     }
 
@@ -2153,7 +2177,7 @@ figure[data-cocktail-carousel="true"].portrait img {
         );
         width: auto;
         height: auto;
-        object-fit: contain;
+        object-fit: cover;
         object-position: center;
     }
 

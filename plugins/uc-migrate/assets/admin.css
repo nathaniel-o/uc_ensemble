@@ -1,0 +1,35 @@
+.uc-migrate-wrap .uc-migrate-panel {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	padding: 1rem 1.25rem;
+	margin: 1rem 0;
+	max-width: 820px;
+}
+
+.uc-migrate-wrap .uc-migrate-actions form {
+	margin-right: 0.35rem;
+}
+
+.uc-migrate-progress {
+	margin-top: 0.75rem;
+}
+
+.uc-migrate-progress-bar {
+	height: 10px;
+	background: #dcdcde;
+	border-radius: 2px;
+	overflow: hidden;
+	max-width: 480px;
+}
+
+.uc-migrate-progress-bar span {
+	display: block;
+	height: 100%;
+	width: 0;
+	background: #2271b1;
+	transition: width 0.15s ease;
+}
+
+.uc-migrate-wrap code {
+	font-size: 12px;
+}

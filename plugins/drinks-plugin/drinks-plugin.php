@@ -252,14 +252,19 @@ class DrinksPlugin {
             //error_log('Drinks Plugin: Jetpack slideshow view.js not found');
         }
         
-        // Prefer built assets; fall back to src when build is missing or older than source.
+        // Prefer built assets; fall back to src when build is missing, older than
+        // source, or a stale bundle that predates applyDrinkImageBorderFrame.
         $build_path = DRINKS_PLUGIN_PATH . 'build/';
         $build_url = DRINKS_PLUGIN_URL . 'build/';
         $src_path = DRINKS_PLUGIN_PATH . 'src/frontend.js';
         $build_file = $build_path . 'frontend.js';
-        $use_build = file_exists($build_file)
-            && filesize($build_file) > 1000
-            && (!file_exists($src_path) || filemtime($build_file) >= filemtime($src_path));
+        $build_has_border_frame = false;
+        if ( file_exists( $build_file ) && filesize( $build_file ) > 1000 ) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+            $build_has_border_frame = false !== strpos( (string) file_get_contents( $build_file ), 'applyDrinkImageBorderFrame' );
+        }
+        $use_build = $build_has_border_frame
+            && ( ! file_exists( $src_path ) || filemtime( $build_file ) >= filemtime( $src_path ) );
 
         if ($use_build) {
             $frontend_script = $build_url . 'frontend.js';
@@ -415,11 +420,12 @@ class DrinksPlugin {
             */
             public function add_lightbox_styles() {
                 // Enqueue frontend styles from external CSS file
+                $style_file = DRINKS_PLUGIN_PATH . 'src/style.css';
                 wp_enqueue_style(
                     'drinks-plugin-frontend-styles',
                     DRINKS_PLUGIN_URL . 'src/style.css',
                     array(),
-                    DRINKS_PLUGIN_VERSION
+                    file_exists( $style_file ) ? (string) filemtime( $style_file ) : DRINKS_PLUGIN_VERSION
                 );
             }
             

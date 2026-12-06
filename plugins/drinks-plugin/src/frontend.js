@@ -888,6 +888,17 @@ function syncImageAspectBox(imageElement) {
         return;
     }
 
+    // Primary drink frame is locked to data-orig-size (category border box).
+    // Do not replace it with the loaded srcset candidate's natural ratio —
+    // that reshapes the bordered box and reintroduces side letterboxing.
+    if (imageElement.getAttribute('data-uc-primary-frame') === '1') {
+        const border = imageElement.style.border;
+        if (border) {
+            applyDrinkImageBorderFrame(imageElement, border);
+        }
+        return;
+    }
+
     const nw = imageElement.naturalWidth;
     const nh = imageElement.naturalHeight;
     if (!nw || !nh) {
