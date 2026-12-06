@@ -299,45 +299,21 @@
 		return fresh;
 	}
 
-	/**
-	 * Match seasonal-page container box (functions.php inline styles) so
-	 * getBoundingClientRect() matches a real /autumnal-cocktails/ paint.
-	 */
-	function ucPrepareSeasonSvgContainerBox( container ) {
-		if ( ! container ) {
-			return;
-		}
-		container.style.position = 'fixed';
-		container.style.inset = '0px';
-		container.style.width = '100%';
-		container.style.height = '100%';
-		container.style.maxWidth = '100vw';
-		container.style.maxHeight = '100vh';
-		container.style.overflow = 'hidden';
-		container.style.pointerEvents = 'none';
-		container.style.zIndex = '-1';
-		container.style.display = 'block';
-		// Force layout so hidden→shown preloads get real viewport metrics.
-		void container.offsetWidth;
-	}
-
 	function ucShowSeasonSvgContainer( seasonId ) {
-		// Toggle visibility so ucCreateRepeatingPattern / ucCreateFullCoverageSvg
-		// can measure the active container the same way seasonal pages do.
+		// Only toggle visibility — box sizing stays the PHP seasonal-page inline styles.
 		UC_SEASON_FEEL_IDS.forEach( function ( id ) {
 			var container = document.getElementById( id + '-svg-container' );
 			if ( ! container ) {
 				return;
 			}
 			var active = seasonId && id === seasonId;
-			if ( active ) {
-				ucPrepareSeasonSvgContainerBox( container );
-			} else {
-				container.style.display = 'none';
-			}
+			container.style.display = active ? 'block' : 'none';
 			container.setAttribute( 'aria-hidden', active ? 'false' : 'true' );
 			container.classList.toggle( 'uc-svg-background--active', !! active );
 			container.classList.toggle( 'uc-svg-background--inactive', ! active );
+			if ( active ) {
+				void container.offsetWidth; // layout before measure in ucCreateRepeatingPattern
+			}
 		} );
 	}
 
@@ -410,9 +386,29 @@
 	}
 
 	/**
-	 * Switch page feel by reusing the seasonal-page pipeline:
-	 * set pageID → show matching SVG container → ucStyleBackground / ucColorH1 / styleImagesByPageID
-	 * (same trio as wp_head DOMContentLoaded).
+	 * Original seasonal-page paint (same work as wp_head DOMContentLoaded).
+	 * Gallery season buttons call this after aligning pageID + SVG container markup.
+	 */
+	function ucApplySeasonalPage() {
+		if ( typeof makeDrinksPostLinks === 'function' ) {
+			makeDrinksPostLinks();
+		}
+		if ( typeof styleImagesByPageID === 'function' ) {
+			styleImagesByPageID( pageID );
+		}
+		ucColorH1();
+		ucStyleBackground();
+		try {
+			document.dispatchEvent(
+				new CustomEvent( 'uc:season-applied', { detail: { pageID: window.pageID } } )
+			);
+		} catch ( e ) { /* IE / very old browsers */ }
+	}
+	window.ucApplySeasonalPage = ucApplySeasonalPage;
+
+	/**
+	 * Gallery / feel switch: put the page in the same state a real /{season}/ load
+	 * would have, then fire ucApplySeasonalPage() — no per-season paint forks.
 	 */
 	function ucApplyPageFeel( seasonId, overrides ) {
 		if ( typeof window.ucOriginalPageID === 'undefined' && typeof window.pageID !== 'undefined' ) {
@@ -425,7 +421,6 @@
 		}
 
 		window.pageID = target;
-		ucCaptureSeasonSvgTemplates();
 
 		var activeSeason = ucGetSeasonFeelId( target );
 		var hasSeasonContainers = UC_SEASON_FEEL_IDS.some( function ( id ) {
@@ -434,29 +429,13 @@
 		if ( hasSeasonContainers ) {
 			ucShowSeasonSvgContainer( activeSeason );
 			if ( activeSeason ) {
-				// Restore pristine SVG (same as first paint on /autumnal-cocktails/) before tiling.
+				// Match PHP first paint on /springtime/: one live pristine SVG in the active container.
 				ucResetSvgContainerFromTemplate( activeSeason + '-svg-container' );
 			}
 		}
 
-		function paintFeel() {
-			// Exact seasonal-page paint path (see functions.php wp_head hook).
-			ucStyleBackground();
-			ucColorH1();
-			if ( typeof styleImagesByPageID === 'function' ) {
-				styleImagesByPageID( pageID );
-			}
-			ucApplyFeelColorOverrides( overrides );
-		}
-
-		// Wait until the shown container has real viewport metrics (hidden preloads measured 0×0).
-		if ( typeof window.requestAnimationFrame === 'function' ) {
-			window.requestAnimationFrame( function () {
-				window.requestAnimationFrame( paintFeel );
-			} );
-		} else {
-			paintFeel();
-		}
+		ucApplySeasonalPage();
+		ucApplyFeelColorOverrides( overrides || {} );
 	}
 	window.ucApplyPageFeel = ucApplyPageFeel;
 
@@ -491,59 +470,59 @@
 		
 	
 
-	function ucPatternTileSize( pageType ) {
-		// Keep these values identical for seasonal pages and gallery feel switches.
-		if ( pageType.includes( 'springtime' ) || pageType.includes( 'summertime' ) ) {
-			return { width: 500, height: 1200 };
-		}
-		if ( pageType.includes( 'special-occasion' ) ) {
-			return { width: 500, height: 900 };
-		}
-		if ( pageType.includes( 'winter' ) || pageType.includes( 'fireplace' ) ) {
-			return { width: 600, height: 800 };
-		}
-		if ( pageType.includes( 'autumnal' ) ) {
-			// Match /autumnal-cocktails/ tile cell (same as seasonal-page paint).
-			return { width: 600, height: 800 };
-		}
-		if ( pageType.includes( 'romantic' ) ) {
-			return { width: 325, height: 400 };
-		}
-		return { width: 600, height: 800 };
-	}
-
-	function ucClearPaintedSvgs( container ) {
-		if ( ! container ) {
-			return;
-		}
-		container.querySelectorAll( ':scope > svg' ).forEach( function ( node ) {
-			node.remove();
-		} );
-	}
-
 	function ucCreateRepeatingPattern(pageType) {
-		const containerId = ucResolveSvgContainerId( pageType );
-		const container = containerId ? document.getElementById(containerId) : null;
+		const containerId = pageType + '-svg-container';
+		const container = document.getElementById(containerId);
 		
 		if (!container) return;
 
-		// Always tile from the pristine seasonal-page SVG, not from a prior tile clone.
-		const originalSvg = ucCaptureSvgTemplate( containerId ) || ucReadPristineSvgFromContainer( container );
+		// Same source as /summertime-cocktails/: live svg, or pristine template for gallery preloads.
+		let originalSvg = null;
+		const tpl = container.querySelector( 'template.uc-svg-pristine' );
+		if ( tpl && tpl.content && tpl.content.querySelector( 'svg' ) ) {
+			originalSvg = tpl.content.querySelector( 'svg' ).cloneNode( true );
+		} else {
+			const live = container.querySelector( ':scope > svg' ) || container.querySelector( 'svg' );
+			if ( live ) {
+				originalSvg = live.cloneNode( true );
+			}
+		}
 		if (!originalSvg) return;
 
-		ucPrepareSeasonSvgContainerBox( container );
-		ucClearPaintedSvgs( container );
+		// Keep <template.uc-svg-pristine>; only clear painted SVGs (original cleared innerHTML).
+		container.querySelectorAll( ':scope > svg' ).forEach( function ( node ) {
+			node.remove();
+		} );
 		
-		// Get container dimensions (same fixed inset:0 box as seasonal pages)
+		// Get container dimensions — same as seasonal pages (fixed full-viewport box).
 		const containerRect = container.getBoundingClientRect();
-		const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
-		const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
-		const containerWidth = Math.max( containerRect.width || 0, viewportW );
-		const containerHeight = Math.max( containerRect.height || 0, viewportH );
+		const containerWidth = containerRect.width;
+		const containerHeight = containerRect.height;
 		
-		const tile = ucPatternTileSize( pageType );
-		const patternWidth = tile.width;
-		const patternHeight = tile.height;
+		// Set pattern size based on page type
+		let patternWidth, patternHeight;
+		if (pageType.includes('springtime') || pageType.includes('summertime')) {     /* summertime funnels to springtime logic */
+			patternWidth = 250;
+			patternHeight = 400;  /* match tightened viewBox below */
+		} else if (pageType.includes('special-occasion')) {
+			patternWidth = 500;
+			patternHeight = 900;  /* Same as springtime/summertime */
+		} else if (pageType.includes('winter')) {
+			patternWidth = 600;
+			patternHeight = 800;
+		} else if (pageType.includes('fireplace')) {
+			patternWidth = 600;
+			patternHeight = 800;
+		} else if (pageType.includes('autumnal')) {
+			patternWidth = 600;
+			patternHeight = 800;
+		} else if (pageType.includes('romantic')) {
+			patternWidth = 325;  // One complete SVG = one tile
+			patternHeight = 400;
+		} else {
+			patternWidth = 600;
+			patternHeight = 800;
+		}
 		
 		// Calculate how many repetitions we need
 		const cols = Math.ceil(containerWidth / patternWidth) + 1;
@@ -569,15 +548,14 @@
 				svgClone.style.top = (row * patternHeight) + 'px';
 				svgClone.style.width = patternWidth + 'px';
 				svgClone.style.height = patternHeight + 'px';
-				svgClone.style.maxWidth = 'none';
-				svgClone.style.maxHeight = 'none';
-				svgClone.style.margin = '0';
-				svgClone.style.transform = 'none';
 
 				// Make Springtime, Summertime & Special Occasion glasses SVG fit better.
-				if(pageID.includes("summertime") || pageID.includes("springtime") || pageID.includes("special-occasion")){
-					svgClone.setAttribute('viewBox', '0 0 500 1200');  /*  MODIFY HERE TO CHANGE "FIT" of SHAPES?   */ 
-					svgClone.setAttribute('preserveAspectRatio', 'xMidYMid meet');  /*  close to actual content size = better "fit"  */ 
+				if(pageID.includes("summertime") || pageID.includes("springtime")){
+					svgClone.setAttribute('viewBox', '0 0 500 800');  /* content ~446×723; was 1200 (extra vertical pad) */
+					svgClone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+				} else if(pageID.includes("special-occasion")){
+					svgClone.setAttribute('viewBox', '0 0 500 1200');
+					svgClone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 				}
 				container.appendChild(svgClone);
 			}
@@ -585,16 +563,26 @@
 	}
 
 	function ucCreateFullCoverageSvg(pageType) {
-		const containerId = ucResolveSvgContainerId( pageType );
-		const container = containerId ? document.getElementById(containerId) : null;
+		const containerId = pageType + '-svg-container';
+		const container = document.getElementById(containerId);
 		
 		if (!container) return;
 
-		const originalSvg = ucCaptureSvgTemplate( containerId ) || ucReadPristineSvgFromContainer( container );
+		let originalSvg = null;
+		const tpl = container.querySelector( 'template.uc-svg-pristine' );
+		if ( tpl && tpl.content && tpl.content.querySelector( 'svg' ) ) {
+			originalSvg = tpl.content.querySelector( 'svg' ).cloneNode( true );
+		} else {
+			const live = container.querySelector( ':scope > svg' ) || container.querySelector( 'svg' );
+			if ( live ) {
+				originalSvg = live.cloneNode( true );
+			}
+		}
 		if (!originalSvg) return;
 
-		ucPrepareSeasonSvgContainerBox( container );
-		ucClearPaintedSvgs( container );
+		container.querySelectorAll( ':scope > svg' ).forEach( function ( node ) {
+			node.remove();
+		} );
 		
 		// Create single SVG - no repeats
 		const svgClone = originalSvg.cloneNode(true);
@@ -606,8 +594,6 @@
 		svgClone.style.top = '0px';
 		svgClone.style.width = '100%';
 		svgClone.style.height = '100%';
-		svgClone.style.maxWidth = 'none';
-		svgClone.style.maxHeight = 'none';
 		svgClone.style.transform = 'none';
 		svgClone.style.transformOrigin = 'center';
 		

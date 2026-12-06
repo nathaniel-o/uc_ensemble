@@ -256,9 +256,11 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
 #romantic-svg-container,
 #special-occasion-svg-container {
 	overflow: hidden;
-	max-width: 100vw;
-	max-height: 100vh;
-	contain: layout paint size;
+	/* No max-height/contain:size — those collapsed gallery preloads to a top strip. */
+}
+
+.uc-svg-background--inactive {
+	display: none !important;
 }
 
 h1 {
