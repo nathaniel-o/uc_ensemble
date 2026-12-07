@@ -193,7 +193,8 @@ class UC_Migrate_Import {
 	 * @return array{ok:bool,error?:string}
 	 */
 	private function extract_zip( string $zip_path, string $dest ): array {
-		$zip = new ZipArchive();
+		$size = filesize( $zip_path );
+		$zip  = new ZipArchive();
 		if ( true !== $zip->open( $zip_path ) ) {
 			return array(
 				'ok'    => false,
@@ -201,6 +202,22 @@ class UC_Migrate_Import {
 			);
 		}
 
+		// An empty download still opens: numFiles is 0, extract does nothing,
+		// and the next check used to report a missing database.sql.
+		if ( 0 === (int) $zip->numFiles ) {
+			$zip->close();
+			$bytes = false === $size ? 0 : (int) $size;
+			return array(
+				'ok'    => false,
+				'error' => sprintf(
+					'Archive is empty (%d bytes). The download did not save the zip.',
+					$bytes
+				),
+			);
+		}
+
+		$has_sql = false;
+		$sample  = array();
 		// Guard against zip-slip.
 		for ( $i = 0; $i < $zip->numFiles; $i++ ) {
 			$name = $zip->getNameIndex( $i );
@@ -215,6 +232,20 @@ class UC_Migrate_Import {
 					'error' => 'Unsafe path in archive: ' . $name,
 				);
 			}
+			if ( 'database.sql' === $norm || str_ends_with( $norm, '/database.sql' ) ) {
+				$has_sql = true;
+			} elseif ( count( $sample ) < 3 && ! str_ends_with( $norm, '/' ) ) {
+				$sample[] = $norm;
+			}
+		}
+
+		if ( ! $has_sql ) {
+			$zip->close();
+			$hint = empty( $sample ) ? '' : ' First entries: ' . implode( ', ', $sample ) . '.';
+			return array(
+				'ok'    => false,
+				'error' => 'database.sql missing from archive.' . $hint,
+			);
 		}
 
 		if ( ! $zip->extractTo( $dest ) ) {
@@ -657,6 +688,11 @@ class UC_Migrate_Import {
 
 	private function skip_restore_path( string $rel ): bool {
 		if ( str_starts_with( $rel, 'uploads/uc-migrate' ) || str_starts_with( $rel, 'plugins/uc-migrate' ) ) {
+			return true;
+		}
+		// Production drop-ins. object-cache.php from the live site requires
+		// the Memcached extension and takes this PHP down on the next request.
+		if ( in_array( $rel, array( 'object-cache.php', 'advanced-cache.php', 'db.php' ), true ) ) {
 			return true;
 		}
 		return '.git' === $rel || str_starts_with( $rel, '.git/' ) || str_contains( $rel, '/.git/' );
