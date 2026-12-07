@@ -14,7 +14,7 @@ $zips = UC_Migrate_Storage::list_zips();
 <div class="uc-migrate-panel">
 	<h2><?php esc_html_e( 'Create archive', 'uc-migrate' ); ?></h2>
 	<p>
-		<?php esc_html_e( 'Packages the database and wp-content into a .zip using short AJAX steps (avoids 504 gateway timeouts on large media libraries). Files are zipped in place — no full duplicate of uploads.', 'uc-migrate' ); ?>
+		<?php esc_html_e( 'Packages the database and wp-content into a .zip using short AJAX steps (avoids 504 gateway timeouts on large media libraries). Uploads are stored uncompressed from their live paths — no second copy of the media library.', 'uc-migrate' ); ?>
 	</p>
 
 	<form id="uc-migrate-export-form">

@@ -3059,24 +3059,14 @@ body.single-drink .uc-more-drinks .wp-block-button__link:hover {
     display: block !important;
 }
 
-/*
- * Beat core .wp-block-media-text__media img { width:100% }.
- * Category border lives on the img — stretching + contain letterboxes inside it.
- */
-:is(.single, .home) .wp-block-media-text.alignwide.is-stacked-on-mobile .wp-block-media-text__media {
-    width: fit-content;
-    max-width: 100%;
-    justify-self: center;
-}
-
+/* Single post + home query loop — same drink media-text markup via post-content */
 :is(.single, .home) .wp-block-media-text.alignwide.is-stacked-on-mobile .wp-block-media-text__media img {
     max-width: 100%;
     max-height: var(--drink-image-max-height);
     width: auto;
     height: auto;
-    object-fit: cover;
+    object-fit: contain;
     object-position: center;
-    box-sizing: border-box;
 }
 
 :is(.single, .home) .wp-block-media-text.alignwide.is-stacked-on-mobile .wp-block-media-text__content {

@@ -12,32 +12,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 class UC_Words_Cloud {
 
 	const CRAWL_DELAY_USEC = 500000;
-	const DEFAULT_MAX_DEPTH = 5;
 
-	/**
-	 * wordcloud.STOPWORDS — keep PHP fallback aligned with Python counts.
-	 *
-	 * @var string[]
-	 */
+	/** @var string[] */
 	private $stopwords = array(
-		'a', 'about', 'above', 'after', 'again', 'against', 'all', 'also', 'am', 'an', 'and', 'any',
-		'are', "aren't", 'as', 'at', 'be', 'because', 'been', 'before', 'being', 'below', 'between',
-		'both', 'but', 'by', 'can', "can't", 'cannot', 'com', 'could', "couldn't", 'did', "didn't",
-		'do', 'does', "doesn't", 'doing', "don't", 'down', 'during', 'each', 'else', 'ever', 'few',
-		'for', 'from', 'further', 'get', 'had', "hadn't", 'has', "hasn't", 'have', "haven't", 'having',
-		'he', "he'd", "he'll", "he's", 'hence', 'her', 'here', "here's", 'hers', 'herself', 'him',
-		'himself', 'his', 'how', "how's", 'however', 'http', 'i', "i'd", "i'll", "i'm", "i've", 'if',
-		'in', 'into', 'is', "isn't", 'it', "it's", 'its', 'itself', 'just', 'k', "let's", 'like', 'me',
-		'more', 'most', "mustn't", 'my', 'myself', 'no', 'nor', 'not', 'of', 'off', 'on', 'once',
-		'only', 'or', 'other', 'otherwise', 'ought', 'our', 'ours', 'ourselves', 'out', 'over', 'own',
-		'r', 'same', 'shall', "shan't", 'she', "she'd", "she'll", "she's", 'should', "shouldn't",
-		'since', 'so', 'some', 'such', 'than', 'that', "that's", 'the', 'their', 'theirs', 'them',
-		'themselves', 'then', 'there', "there's", 'therefore', 'these', 'they', "they'd", "they'll",
-		"they're", "they've", 'this', 'those', 'through', 'to', 'too', 'under', 'until', 'up', 'very',
-		'was', "wasn't", 'we', "we'd", "we'll", "we're", "we've", 'were', "weren't", 'what', "what's",
-		'when', "when's", 'where', "where's", 'which', 'while', 'who', "who's", 'whom', 'why', "why's",
-		'with', "won't", 'would', "wouldn't", 'www', 'you', "you'd", "you'll", "you're", "you've",
-		'your', 'yours', 'yourself', 'yourselves',
+		'a','about','above','after','again','against','all','am','an','and','any','are','as','at',
+		'be','because','been','before','being','below','between','both','but','by','can','did','do',
+		'does','doing','don','down','during','each','few','for','from','further','had','has','have',
+		'having','he','her','here','hers','herself','him','himself','his','how','i','if','in','into',
+		'is','it','its','itself','just','me','more','most','my','myself','no','nor','not','now','of',
+		'off','on','once','only','or','other','our','ours','ourselves','out','over','own','s','same',
+		'she','should','so','some','such','t','than','that','the','their','theirs','them','themselves',
+		'then','there','these','they','this','those','through','to','too','under','until','up','very',
+		'was','we','were','what','when','where','which','while','who','whom','why','will','with','you',
+		'your','yours','yourself','yourselves',
 	);
 
 	/**
@@ -52,7 +39,7 @@ class UC_Words_Cloud {
 			$args,
 			array(
 				'site'       => false,
-				'max_pages'  => UC_WORDS_DEFAULT_MAX_PAGES,
+				'max_pages'  => 50,
 				'top'        => 100,
 				'keep_stops' => false,
 			)
@@ -113,22 +100,19 @@ class UC_Words_Cloud {
 		preg_match_all( "/[A-Za-z0-9']+/", strtolower( $text ), $matches );
 		$tokens = $matches[0];
 		$counts = array();
+		$stops  = array_fill_keys( $this->stopwords, true );
 
 		foreach ( $tokens as $word ) {
+			if ( strlen( $word ) <= 1 ) {
+				continue;
+			}
+			if ( ! $keep_stops && isset( $stops[ $word ] ) ) {
+				continue;
+			}
 			if ( ! isset( $counts[ $word ] ) ) {
 				$counts[ $word ] = 0;
 			}
 			++$counts[ $word ];
-		}
-
-		// Match uc_words.core.text.word_counts: drop stops + len<=1 only when filtering stops.
-		if ( ! $keep_stops ) {
-			$stops = array_fill_keys( $this->stopwords, true );
-			foreach ( array_keys( $counts ) as $word ) {
-				if ( isset( $stops[ $word ] ) || strlen( $word ) <= 1 ) {
-					unset( $counts[ $word ] );
-				}
-			}
 		}
 
 		arsort( $counts, SORT_NUMERIC );
@@ -193,7 +177,7 @@ class UC_Words_Cloud {
 	 * @return string|WP_Error
 	 */
 	private function load_site_text( $seed, $max_pages ) {
-		$max_pages = max( 1, min( UC_WORDS_DEFAULT_MAX_PAGES, (int) $max_pages ) );
+		$max_pages = max( 1, min( 200, (int) $max_pages ) );
 		$urls      = $this->discover_urls( $seed, $max_pages );
 		if ( empty( $urls ) ) {
 			return new WP_Error( 'uc_words_crawl', __( 'No pages found for site crawl.', 'uc-words' ) );
@@ -362,7 +346,7 @@ class UC_Words_Cloud {
 		$seen  = array();
 		$ordered = array();
 		$queue = array( array( $seed_norm, 0 ) );
-		$max_depth = self::DEFAULT_MAX_DEPTH;
+		$max_depth = 5;
 
 		while ( $queue && count( $ordered ) < $max_pages ) {
 			list( $url, $depth ) = array_shift( $queue );
@@ -471,12 +455,7 @@ class UC_Words_Cloud {
 			$path = rtrim( $path, '/' );
 		}
 		$lower = strtolower( $path );
-		// Match uc_words.core.crawl.SKIP_SUFFIXES.
-		$skip_suf = array(
-			'.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.ico', '.css', '.js', '.mjs', '.map',
-			'.pdf', '.zip', '.gz', '.tgz', '.mp3', '.mp4', '.webm', '.woff', '.woff2', '.ttf', '.eot',
-			'.xml', '.json',
-		);
+		$skip_suf = array( '.jpg','.jpeg','.png','.gif','.webp','.svg','.ico','.css','.js','.mjs','.map','.pdf','.zip','.gz','.mp3','.mp4','.woff','.woff2','.ttf','.xml','.json' );
 		foreach ( $skip_suf as $suf ) {
 			if ( str_ends_with( $lower, $suf ) ) {
 				return null;

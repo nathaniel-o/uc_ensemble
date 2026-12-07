@@ -120,6 +120,10 @@
 		var bar = document.getElementById('uc-migrate-chunk-bar');
 		var status = document.getElementById('uc-migrate-chunk-status');
 		var submitBtn = document.getElementById('uc-migrate-chunk-submit');
+		var chunkSize = parseInt(ucMigrate.chunkSize, 10);
+		if (!chunkSize || chunkSize < 1) {
+			chunkSize = 4 * 1024 * 1024;
+		}
 
 		function uuid() {
 			if (window.crypto && crypto.randomUUID) {
@@ -135,8 +139,8 @@
 		}
 
 		function uploadChunk(file, uploadId, index, total) {
-			var start = index * ucMigrate.chunkSize;
-			var end = Math.min(file.size, start + ucMigrate.chunkSize);
+			var start = index * chunkSize;
+			var end = Math.min(file.size, start + chunkSize);
 			var blob = file.slice(start, end);
 			var body = new FormData();
 			body.append('action', 'uc_migrate_chunk_upload');
@@ -152,7 +156,16 @@
 				credentials: 'same-origin',
 				body: body,
 			}).then(function (res) {
-				return res.json().then(function (data) {
+				return res.text().then(function (text) {
+					var data = null;
+					try {
+						data = JSON.parse(text);
+					} catch (e) {
+						if (res.status === 413) {
+							throw new Error('The server rejected the upload because it was larger than the PHP post limit.');
+						}
+						throw new Error(ucMigrate.i18n.error + ' (HTTP ' + res.status + ')');
+					}
 					if (!res.ok || !data || !data.success) {
 						var msg =
 							(data && data.data && data.data.message) ||
@@ -172,7 +185,7 @@
 				return;
 			}
 
-			var total = Math.max(1, Math.ceil(file.size / ucMigrate.chunkSize));
+			var total = Math.max(1, Math.ceil(file.size / chunkSize));
 			var uploadId = uuid();
 			var index = 0;
 

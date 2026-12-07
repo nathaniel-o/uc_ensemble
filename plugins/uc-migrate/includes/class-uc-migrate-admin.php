@@ -53,7 +53,7 @@ class UC_Migrate_Admin {
 			'uc-migrate-admin',
 			UC_MIGRATE_URL . 'assets/admin.js',
 			array(),
-			UC_MIGRATE_VERSION,
+			UC_MIGRATE_VERSION . '.' . filemtime( UC_MIGRATE_PATH . 'assets/admin.js' ),
 			true
 		);
 
@@ -75,6 +75,14 @@ class UC_Migrate_Admin {
 					'exportCancelled'  => __( 'Export cancelled.', 'uc-migrate' ),
 				),
 			)
+		);
+
+		// wp_localize_script casts scalars to strings. A string chunk size
+		// concatenates on the second slice and posts the rest of the zip at once.
+		wp_add_inline_script(
+			'uc-migrate-admin',
+			'ucMigrate.chunkSize = ' . (int) UC_MIGRATE_CHUNK_SIZE . ';',
+			'after'
 		);
 	}
 
@@ -216,8 +224,7 @@ class UC_Migrate_Admin {
 			),
 			120
 		);
-		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=import' ) );
-		exit;
+		$this->redirect_to_screen( 'import' );
 	}
 
 	public function handle_download(): void {
@@ -225,15 +232,47 @@ class UC_Migrate_Admin {
 
 		$name = isset( $_POST['zip_file'] ) ? sanitize_file_name( wp_unslash( (string) $_POST['zip_file'] ) ) : '';
 		$path = trailingslashit( UC_Migrate_Storage::exports_dir() ) . $name;
-		if ( ! is_readable( $path ) || ! str_ends_with( strtolower( $name ), '.zip' ) ) {
+		if ( '' === $name || ! is_readable( $path ) || ! str_ends_with( strtolower( $name ), '.zip' ) ) {
 			wp_die( esc_html__( 'File not found.', 'uc-migrate' ) );
+		}
+
+		$size = filesize( $path );
+		if ( false === $size ) {
+			wp_die( esc_html__( 'Could not read archive size.', 'uc-migrate' ) );
+		}
+
+		$fh = fopen( $path, 'rb' );
+		if ( ! $fh ) {
+			wp_die( esc_html__( 'Could not open archive.', 'uc-migrate' ) );
+		}
+
+		// readfile() on a multi-gigabyte zip allocates a 2GB buffer and fatals
+		// under the 512MB memory limit, which the browser reports as an invalid response.
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		@ini_set( 'zlib.output_compression', '0' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( function_exists( 'apache_setenv' ) ) {
+			@apache_setenv( 'no-gzip', '1' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
 		}
 
 		nocache_headers();
 		header( 'Content-Type: application/zip' );
 		header( 'Content-Disposition: attachment; filename="' . $name . '"' );
-		header( 'Content-Length: ' . (string) filesize( $path ) );
-		readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile
+		header( 'Content-Encoding: none' );
+		header( 'Content-Length: ' . (string) $size );
+		header( 'X-Accel-Buffering: no' );
+
+		while ( ! feof( $fh ) && ! connection_aborted() ) {
+			$buf = fread( $fh, 1048576 );
+			if ( ! is_string( $buf ) || '' === $buf ) {
+				break;
+			}
+			echo $buf; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			flush();
+		}
+		fclose( $fh );
 		exit;
 	}
 
@@ -264,7 +303,19 @@ class UC_Migrate_Admin {
 			),
 			120
 		);
-		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=' . $tab ) );
+		$this->redirect_to_screen( $tab );
+	}
+
+	/**
+	 * Send the browser to this copy's admin screen.
+	 *
+	 * admin_url() follows siteurl. During an import that option is the
+	 * archive's address, and wp_safe_redirect() will follow it to the other site.
+	 */
+	private function redirect_to_screen( string $tab ): void {
+		$base = UC_Migrate_Import::install_url();
+		$url  = $base . '/wp-admin/admin.php?page=' . self::SLUG . '&tab=' . rawurlencode( $tab );
+		wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 }

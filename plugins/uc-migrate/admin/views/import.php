@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $zips     = UC_Migrate_Storage::list_zips();
-$new_url  = untrailingslashit( home_url() );
+$new_url  = UC_Migrate_Import::install_url();
 $old_hint = "https://untouchedcocktails.com\nhttp://untouchedcocktails.com";
 $exports  = UC_Migrate_Storage::exports_dir();
 ?>

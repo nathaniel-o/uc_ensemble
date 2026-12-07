@@ -36,6 +36,8 @@ class UC_Migrate_Import {
 
 		UC_Migrate_Storage::ensure_dirs();
 
+		$keep_login = is_user_logged_in() ? (string) wp_get_current_user()->user_login : '';
+
 		$steps    = array();
 		$stamp    = gmdate( 'Ymd-His' );
 		$work_dir = trailingslashit( UC_Migrate_Storage::staging_dir() ) . 'import-' . $stamp;
@@ -65,7 +67,27 @@ class UC_Migrate_Import {
 		}
 		$steps[] = sprintf( 'Imported SQL (%d statements)', $sql_result['statements'] );
 
-		$new_url = isset( $args['new_url'] ) ? untrailingslashit( (string) $args['new_url'] ) : untrailingslashit( home_url() );
+		// The SQL dump just replaced every option, including home and siteurl.
+		// Put this copy's address back before the long file restore, or any
+		// request that arrives while files are copying is sent to the archive's login.
+		wp_cache_flush();
+
+		$install_url = self::install_url();
+		$pin         = new UC_Migrate_Url_Replace();
+		$pin->force_home_and_siteurl( $install_url );
+		register_shutdown_function(
+			static function () use ( $install_url ) {
+				$again = new UC_Migrate_Url_Replace();
+				$again->force_home_and_siteurl( $install_url );
+			}
+		);
+
+		$new_url = isset( $args['new_url'] ) ? untrailingslashit( (string) $args['new_url'] ) : '';
+		// A New URL of http://localhost/uc.co on the uc.com install sends wp-admin
+		// to the other site's login. This copy stays on the address that served it.
+		if ( '' === $new_url || self::other_directory_on_same_host( $new_url, $install_url ) ) {
+			$new_url = $install_url;
+		}
 		$old     = isset( $args['old_urls'] ) && is_array( $args['old_urls'] ) ? $args['old_urls'] : array();
 		if ( empty( $old ) && is_array( $manifest ) ) {
 			foreach ( array( 'source_url', 'siteurl' ) as $key ) {
@@ -95,8 +117,11 @@ class UC_Migrate_Import {
 		$expanded = array_values( array_unique( array_filter( $expanded ) ) );
 
 		$replacer = new UC_Migrate_Url_Replace();
-		$stats    = $replacer->replace_in_database( $expanded, $new_url );
-		$steps[]  = sprintf(
+		$stats = $replacer->replace_in_database( $expanded, $new_url );
+		// Content replacement must not leave home/siteurl on the archive address
+		// while wp-content is copied.
+		$replacer->force_home_and_siteurl( $install_url );
+		$steps[] = sprintf(
 			'URL replace: %d replacements across %d tables (%d rows)',
 			$stats['replacements'],
 			$stats['tables'],
@@ -118,11 +143,19 @@ class UC_Migrate_Import {
 			}
 		}
 
-		// Clear object cache / rewrite rules after structural changes.
+		// home and siteurl follow this install, then rewrite rules are flushed
+		// so .htaccess RewriteBase matches. A later hook can put the archive
+		// URL back, so write the options again after the flush.
 		wp_cache_flush();
+		$replacer->force_home_and_siteurl( $install_url );
 		delete_option( 'rewrite_rules' );
 		flush_rewrite_rules( true );
+		$replacer->force_home_and_siteurl( $install_url );
+		// The dump replaced session tokens, so the browser's cookie is no longer
+		// valid. Sign the same account back in after the flush, before the redirect.
+		$this->resume_admin_session( $keep_login );
 		$steps[] = 'Flushed rewrite rules';
+		$steps[] = 'Set home and siteurl to ' . $install_url;
 
 		UC_Migrate_Storage::rrmdir( $work_dir );
 
@@ -342,8 +375,97 @@ class UC_Migrate_Import {
 	}
 
 	/**
-	 * @return string[]
+	 * The archive replaces user sessions. Issue a new auth cookie for the
+	 * person who started the import so the redirect back to wp-admin stays logged in.
 	 */
+	private function resume_admin_session( string $login ): void {
+		$user = '' !== $login ? get_user_by( 'login', $login ) : false;
+		if ( ! $user instanceof WP_User ) {
+			$admins = get_users(
+				array(
+					'role'    => 'administrator',
+					'number'  => 1,
+					'orderby' => 'ID',
+					'order'   => 'ASC',
+				)
+			);
+			$user   = ( isset( $admins[0] ) && $admins[0] instanceof WP_User ) ? $admins[0] : false;
+		}
+		if ( ! $user instanceof WP_User ) {
+			return;
+		}
+
+		wp_set_current_user( $user->ID );
+		$secure     = is_ssl();
+		$expiration = time() + 2 * DAY_IN_SECONDS;
+		$manager    = WP_Session_Tokens::get_instance( $user->ID );
+		$token      = $manager->create( $expiration );
+		wp_set_auth_cookie( $user->ID, true, $secure, $token );
+
+		$path = wp_parse_url( self::install_url(), PHP_URL_PATH );
+		$path = trailingslashit( is_string( $path ) && '' !== $path ? $path : '/' );
+		if ( $path === COOKIEPATH || $path === SITECOOKIEPATH ) {
+			return;
+		}
+
+		$scheme    = $secure ? 'secure_auth' : 'auth';
+		$auth_name = $secure ? SECURE_AUTH_COOKIE : AUTH_COOKIE;
+		$auth      = wp_generate_auth_cookie( $user->ID, $expiration, $scheme, $token );
+		$logged_in = wp_generate_auth_cookie( $user->ID, $expiration, 'logged_in', $token );
+		setcookie( $auth_name, $auth, $expiration, $path, COOKIE_DOMAIN, $secure, true );
+		setcookie( $auth_name, $auth, $expiration, $path . 'wp-admin', COOKIE_DOMAIN, $secure, true );
+		setcookie( LOGGED_IN_COOKIE, $logged_in, $expiration, $path, COOKIE_DOMAIN, $secure, true );
+	}
+
+	/**
+	 * URL of this install as the browser requested it.
+	 *
+	 * home_url() follows the options table, which still has the source site's
+	 * address when that database was copied and not yet rewritten.
+	 */
+	public static function install_url(): string {
+		$scheme = is_ssl() ? 'https' : 'http';
+		$host   = isset( $_SERVER['HTTP_HOST'] ) ? trim( (string) wp_unslash( $_SERVER['HTTP_HOST'] ) ) : 'localhost';
+		$host   = (string) preg_replace( '/[^A-Za-z0-9.:_-]/', '', $host );
+		if ( '' === $host ) {
+			$host = 'localhost';
+		}
+
+		// The directory of this copy. siteurl and SCRIPT_NAME can both still
+		// say /uc.co/ after the archive's options have been loaded.
+		$path = '';
+		$doc  = isset( $_SERVER['DOCUMENT_ROOT'] ) ? realpath( (string) wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) ) : false;
+		$abs  = realpath( ABSPATH );
+		if ( $doc && $abs && str_starts_with( $abs, $doc ) ) {
+			$path = substr( $abs, strlen( $doc ) );
+			$path = str_replace( '\\', '/', $path );
+		} else {
+			$script = isset( $_SERVER['SCRIPT_NAME'] ) ? (string) wp_unslash( $_SERVER['SCRIPT_NAME'] ) : '';
+			$admin  = strpos( $script, '/wp-admin/' );
+			$path   = false !== $admin ? substr( $script, 0, $admin ) : $script;
+		}
+
+		return untrailingslashit( $scheme . '://' . $host . untrailingslashit( $path ) );
+	}
+
+	/**
+	 * True when both URLs are the same host but different directories,
+	 * such as http://localhost/uc.co and http://localhost/uc.com.
+	 */
+	private static function other_directory_on_same_host( string $candidate, string $install ): bool {
+		$left  = wp_parse_url( $candidate );
+		$right = wp_parse_url( $install );
+		if ( empty( $left['host'] ) || empty( $right['host'] ) ) {
+			return false;
+		}
+		if ( strtolower( (string) $left['host'] ) !== strtolower( (string) $right['host'] ) ) {
+			return false;
+		}
+		$left_path  = untrailingslashit( (string) ( $left['path'] ?? '' ) );
+		$right_path = untrailingslashit( (string) ( $right['path'] ?? '' ) );
+		return $left_path !== $right_path;
+	}
+
 	private function url_variants( string $url ): array {
 		$url  = untrailingslashit( $url );
 		$out  = array( $url );

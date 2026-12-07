@@ -162,13 +162,7 @@
             fadeMs: options.fadeMs,
             holdMs: options.holdMs,
             onComplete: () => {
-                // Re-lock category border to the new attachment's data-orig-size
-                // before orientation sync (media-text / pop-off skip portrait classes).
-                if (typeof window.drinksPluginStyling?.styleImagesByPageID === 'function') {
-                    const scope = clickedImage.closest('.pop-off, .drinks-content-popout, .entry-content') || figure || clickedImage.parentElement;
-                    const pageVar = (typeof window.pageID === 'string' && window.pageID) ? window.pageID : 'std';
-                    window.drinksPluginStyling.styleImagesByPageID(pageVar, scope);
-                } else if (typeof window.drinksPluginStyling?.syncImageAspectBox === 'function') {
+                if (typeof window.drinksPluginStyling?.syncImageAspectBox === 'function') {
                     window.drinksPluginStyling.syncImageAspectBox(clickedImage);
                 }
                 if (typeof window.drinksPluginStyling?.ucPortraitLandscape === 'function') {

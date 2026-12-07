@@ -41,7 +41,29 @@ class UC_Migrate_Url_Replace {
 			)
 		);
 
-		if ( empty( $searches ) || '' === $replace ) {
+		$replace = untrailingslashit( $replace );
+		if ( '' === $replace ) {
+			return array(
+				'tables'       => 0,
+				'rows'         => 0,
+				'replacements' => 0,
+			);
+		}
+
+		// Drop searches that are the destination. A shorter old URL such as
+		// http://localhost/uc.co is a prefix of http://localhost/uc.com, so it
+		// still has to be replaced, but never by scanning the destination text.
+		$searches = array_values(
+			array_filter(
+				$searches,
+				static function ( $s ) use ( $replace ) {
+					return $s !== $replace;
+				}
+			)
+		);
+
+		if ( empty( $searches ) ) {
+			$this->force_home_and_siteurl( $replace );
 			return array(
 				'tables'       => 0,
 				'rows'         => 0,
@@ -121,9 +143,10 @@ class UC_Migrate_Url_Replace {
 			}
 		}
 
-		// Ensure home/siteurl match destination even if not in search list.
-		update_option( 'home', $replace );
-		update_option( 'siteurl', $replace );
+		// update_option() no-ops when the value cached at the start of the
+		// request already equals the destination, which leaves the imported
+		// source URL in the database.
+		$this->force_home_and_siteurl( $replace );
 
 		return array(
 			'tables'       => $tables_touched,
@@ -185,13 +208,70 @@ class UC_Migrate_Url_Replace {
 	}
 
 	/**
-	 * @param string[] $searches Searches.
+	 * Write home and siteurl directly.
+	 *
+	 * The alloptions cache is filled before the SQL import. update_option()
+	 * then treats the destination URL as unchanged and skips the write.
 	 */
+	public function force_home_and_siteurl( string $url ): void {
+		global $wpdb;
+
+		$url = untrailingslashit( $url );
+		if ( '' === $url ) {
+			return;
+		}
+
+		wp_cache_flush();
+		foreach ( array( 'home', 'siteurl' ) as $name ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s",
+					$url,
+					$name
+				)
+			);
+			wp_cache_delete( $name, 'options' );
+		}
+		wp_cache_flush();
+	}
+
 	private function str_replace_all( string $data, array $searches, string $replace ): string {
-		$count = 0;
-		$out   = str_replace( $searches, $replace, $data, $count );
-		$this->replacements += $count;
-		return $out;
+		// Hold the destination aside first. http://localhost/uc.co is a prefix
+		// of http://localhost/uc.com, so a second pass would turn it into uc.comm.
+		$protect = "\x00UCMKEEP\x00";
+		if ( '' !== $replace && str_contains( $data, $replace ) ) {
+			$data = str_replace( $replace, $protect, $data );
+		}
+
+		usort(
+			$searches,
+			static function ( $a, $b ) {
+				return strlen( $b ) <=> strlen( $a );
+			}
+		);
+
+		$tokens = array();
+		$i      = 0;
+		foreach ( $searches as $search ) {
+			if ( '' === $search || $search === $replace || ! str_contains( $data, $search ) ) {
+				continue;
+			}
+			$token = "\x00UCM" . $i . "\x00";
+			$count = 0;
+			$data  = str_replace( $search, $token, $data, $count );
+			$this->replacements += $count;
+			$tokens[ $token ]    = $replace;
+			++$i;
+		}
+
+		if ( $tokens ) {
+			$data = str_replace( array_keys( $tokens ), array_values( $tokens ), $data );
+		}
+		if ( str_contains( $data, $protect ) ) {
+			$data = str_replace( $protect, $replace, $data );
+		}
+		return $data;
 	}
 
 	private function is_serialized( string $data ): bool {
