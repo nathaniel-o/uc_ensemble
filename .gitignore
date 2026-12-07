@@ -20,8 +20,8 @@
 !plugins/home-button/**
 !plugins/uc-home-button/
 !plugins/uc-home-button/**
-!plugins/uc-words/
-!plugins/uc-words/**
+!plugins/uc-keywords/
+!plugins/uc-keywords/**
 !plugins/uc-migrate/
 !plugins/uc-migrate/**
 

@@ -1,0 +1,146 @@
+.uc-keywords-wrap .uc-keywords-panel {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	padding: 1rem 1.25rem;
+	margin: 1rem 0;
+	max-width: 960px;
+}
+
+.uc-keywords-wrap .uc-keywords-panel-wide {
+	max-width: 1200px;
+}
+
+.uc-keywords-wrap .uc-keywords-actions form,
+.uc-keywords-wrap .uc-keywords-actions a,
+.uc-keywords-wrap .uc-keywords-actions details {
+	display: inline-block;
+	margin-right: 0.35rem;
+	margin-bottom: 0.25rem;
+	vertical-align: top;
+}
+
+.uc-keywords-rename > summary {
+	list-style: none;
+	cursor: pointer;
+}
+
+.uc-keywords-rename > summary::-webkit-details-marker {
+	display: none;
+}
+
+.uc-keywords-rename-form {
+	display: flex;
+	gap: 0.35rem;
+	align-items: center;
+	margin-top: 0.35rem;
+	padding: 0.35rem;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+}
+
+.uc-keywords-rename-form input[type="text"] {
+	min-width: 12rem;
+}
+
+.uc-keywords-file {
+	font-size: 11px;
+	color: #646970;
+}
+
+.uc-keywords-compare-pick {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1rem;
+	max-width: 640px;
+}
+
+.uc-keywords-progress {
+	margin-top: 0.75rem;
+}
+
+.uc-keywords-progress-bar {
+	height: 10px;
+	background: #dcdcde;
+	border-radius: 2px;
+	overflow: hidden;
+	max-width: 480px;
+}
+
+.uc-keywords-progress-bar span {
+	display: block;
+	height: 100%;
+	width: 0;
+	background: #2271b1;
+	transition: width 0.15s ease;
+}
+
+.uc-keywords-wrap code {
+	font-size: 12px;
+}
+
+.uc-keywords-md {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	padding: 1rem 1.25rem;
+	max-height: 75vh;
+	overflow: auto;
+}
+
+.uc-keywords-md h1,
+.uc-keywords-md h2 {
+	margin-top: 0.75em;
+}
+
+.uc-keywords-md table {
+	border-collapse: collapse;
+	width: 100%;
+	margin: 0.75em 0 1em;
+	background: #fff;
+}
+
+.uc-keywords-md th,
+.uc-keywords-md td {
+	border: 1px solid #c3c4c7;
+	padding: 0.35em 0.6em;
+	text-align: left;
+}
+
+.uc-keywords-md th {
+	background: #f0f0f1;
+}
+
+.uc-keywords-md td:last-child,
+.uc-keywords-md th:last-child {
+	text-align: right;
+}
+
+.uc-keywords-md .uc-keywords-compare-cols {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1rem;
+	align-items: start;
+	margin: 0.75rem 0 1rem;
+}
+
+.uc-keywords-md .uc-keywords-compare-col {
+	min-width: 0;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	padding: 0.5rem 0.75rem;
+}
+
+.uc-keywords-md .uc-keywords-compare-col h2 {
+	margin-top: 0.25em;
+	font-size: 1.1em;
+}
+
+.uc-keywords-md-src {
+	display: none;
+}
+
+@media (max-width: 782px) {
+	.uc-keywords-compare-pick,
+	.uc-keywords-md .uc-keywords-compare-cols {
+		grid-template-columns: 1fr;
+	}
+}
