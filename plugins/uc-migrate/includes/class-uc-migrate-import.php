@@ -11,6 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class UC_Migrate_Import {
 
+	/** @var array{0:callable,1:callable}|null */
+	private ?array $url_pin = null;
+
 	/**
 	 * Import from an absolute path to a .zip archive.
 	 *
@@ -33,6 +36,15 @@ class UC_Migrate_Import {
 
 		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		@ini_set( 'memory_limit', '512M' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		$this->hold_maintenance();
+		$self = $this;
+		register_shutdown_function(
+			static function () use ( $self ) {
+				$self->release_maintenance();
+			}
+		);
+		$this->block_loopback_cron();
 
 		UC_Migrate_Storage::ensure_dirs();
 
@@ -65,31 +77,34 @@ class UC_Migrate_Import {
 			UC_Migrate_Storage::rrmdir( $work_dir );
 			return $sql_result;
 		}
-		$steps[] = sprintf( 'Imported SQL (%d statements)', $sql_result['statements'] );
-
-		// The SQL dump just replaced every option, including home and siteurl.
-		// Put this copy's address back before the long file restore, or any
-		// request that arrives while files are copying is sent to the archive's login.
-		wp_cache_flush();
-
-		$install_url = self::install_url();
-		$pin         = new UC_Migrate_Url_Replace();
-		$pin->force_home_and_siteurl( $install_url );
-		register_shutdown_function(
-			static function () use ( $install_url ) {
-				$again = new UC_Migrate_Url_Replace();
-				$again->force_home_and_siteurl( $install_url );
-			}
+		$steps[] = sprintf(
+			'Imported SQL (%d statements%s)',
+			$sql_result['statements'],
+			! empty( $sql_result['replaced'] )
+				? sprintf( ', %d duplicate rows replaced from the archive', $sql_result['replaced'] )
+				: ''
 		);
 
-		$new_url = isset( $args['new_url'] ) ? untrailingslashit( (string) $args['new_url'] ) : '';
-		// A New URL of http://localhost/uc.co on the uc.com install sends wp-admin
-		// to the other site's login. This copy stays on the address that served it.
-		if ( '' === $new_url || self::other_directory_on_same_host( $new_url, $install_url ) ) {
+		// The SQL dump just replaced every option, including home and siteurl.
+		// Write the New URL from the import form before the long file restore,
+		// or any request that arrives while files are copying follows the archive.
+		$install_url = self::install_url();
+		$new_url     = isset( $args['new_url'] ) ? untrailingslashit( (string) $args['new_url'] ) : '';
+		if ( '' === $new_url ) {
 			$new_url = $install_url;
 		}
-		$old     = isset( $args['old_urls'] ) && is_array( $args['old_urls'] ) ? $args['old_urls'] : array();
-		if ( empty( $old ) && is_array( $manifest ) ) {
+
+		wp_cache_flush();
+		$pin = new UC_Migrate_Url_Replace();
+		$pin->force_home_and_siteurl( $new_url );
+		register_shutdown_function(
+			static function () use ( $new_url ) {
+				$again = new UC_Migrate_Url_Replace();
+				$again->force_home_and_siteurl( $new_url );
+			}
+		);
+		$old = isset( $args['old_urls'] ) && is_array( $args['old_urls'] ) ? $args['old_urls'] : array();
+		if ( is_array( $manifest ) ) {
 			foreach ( array( 'source_url', 'siteurl' ) as $key ) {
 				if ( ! empty( $manifest[ $key ] ) ) {
 					$old[] = untrailingslashit( (string) $manifest[ $key ] );
@@ -120,7 +135,7 @@ class UC_Migrate_Import {
 		$stats = $replacer->replace_in_database( $expanded, $new_url );
 		// Content replacement must not leave home/siteurl on the archive address
 		// while wp-content is copied.
-		$replacer->force_home_and_siteurl( $install_url );
+		$replacer->force_home_and_siteurl( $new_url );
 		$steps[] = sprintf(
 			'URL replace: %d replacements across %d tables (%d rows)',
 			$stats['replacements'],
@@ -143,19 +158,26 @@ class UC_Migrate_Import {
 			}
 		}
 
-		// home and siteurl follow this install, then rewrite rules are flushed
-		// so .htaccess RewriteBase matches. A later hook can put the archive
-		// URL back, so write the options again after the flush.
+		// Flush permalinks only after home and siteurl are the New URL.
+		// home_url() can still return the archive address here (a plugin filter,
+		// or the options cache filled while the dump was loading), and that is
+		// what WordPress writes into RewriteBase. Pin this request to the New
+		// URL, flush, then write those two lines from the New URL itself.
 		wp_cache_flush();
-		$replacer->force_home_and_siteurl( $install_url );
+		$replacer->force_home_and_siteurl( $new_url );
+		$this->pin_request_urls( $new_url );
 		delete_option( 'rewrite_rules' );
 		flush_rewrite_rules( true );
-		$replacer->force_home_and_siteurl( $install_url );
+		$htaccess = self::align_htaccess( $new_url );
+		$this->unpin_request_urls();
+		$replacer->force_home_and_siteurl( $new_url );
 		// The dump replaced session tokens, so the browser's cookie is no longer
 		// valid. Sign the same account back in after the flush, before the redirect.
 		$this->resume_admin_session( $keep_login );
-		$steps[] = 'Flushed rewrite rules';
-		$steps[] = 'Set home and siteurl to ' . $install_url;
+		$steps[] = ! empty( $htaccess['ok'] )
+			? 'Flushed rewrite rules for ' . $htaccess['root']
+			: 'Rewrite rules flushed; .htaccess was not updated: ' . ( $htaccess['error'] ?? '' );
+		$steps[] = 'Set home and siteurl to ' . $new_url;
 
 		UC_Migrate_Storage::rrmdir( $work_dir );
 
@@ -234,18 +256,44 @@ class UC_Migrate_Import {
 			);
 		}
 
+		// Older exports passed values through wpdb::_real_escape(), which
+		// replaces every % with a one-request placeholder like {64 hex chars}.
+		// That token is only undone inside the export request, so it was
+		// written into the dump. Put the percent signs back before replay.
+		$restored = preg_replace( '/\{[a-f0-9]{64}\}/', '%', $sql );
+		if ( is_string( $restored ) ) {
+			$sql = $restored;
+		}
+
 		$wpdb->query( 'SET FOREIGN_KEY_CHECKS=0' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		$statements = $this->split_sql( $sql );
 		$count      = 0;
+		$replaced   = 0;
 		foreach ( $statements as $statement ) {
 			$statement = trim( $statement );
 			if ( '' === $statement || str_starts_with( $statement, '--' ) ) {
 				continue;
 			}
+			if ( 0 === $count % 200 ) {
+				$this->hold_maintenance();
+			}
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
 			$result = $wpdb->query( $statement );
 			if ( false === $result ) {
+				$errno = ( isset( $wpdb->dbh ) && $wpdb->dbh instanceof mysqli ) ? mysqli_errno( $wpdb->dbh ) : 0;
+				// A request already in flight can insert the same option_name
+				// while this table is reloading. REPLACE keeps the archive row.
+				if ( 1062 === $errno && preg_match( '/^INSERT\s+INTO\b/i', $statement ) ) {
+					$retry = preg_replace( '/^INSERT\s+INTO\b/i', 'REPLACE INTO', $statement, 1 );
+					// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+					$retry_result = is_string( $retry ) ? $wpdb->query( $retry ) : false;
+					if ( false !== $retry_result ) {
+						++$count;
+						++$replaced;
+						continue;
+					}
+				}
 				$wpdb->query( 'SET FOREIGN_KEY_CHECKS=1' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				return array(
 					'ok'    => false,
@@ -260,6 +308,7 @@ class UC_Migrate_Import {
 		return array(
 			'ok'         => true,
 			'statements' => $count,
+			'replaced'   => $replaced,
 		);
 	}
 
@@ -342,7 +391,7 @@ class UC_Migrate_Import {
 			$full = $item->getPathname();
 			$rel  = ltrim( substr( $full, $src_len ), '/\\' );
 
-			if ( str_starts_with( $rel, 'uploads/uc-migrate' ) ) {
+			if ( $this->skip_restore_path( $rel ) ) {
 				continue;
 			}
 
@@ -359,7 +408,10 @@ class UC_Migrate_Import {
 			if ( ! is_dir( $parent ) ) {
 				wp_mkdir_p( $parent );
 			}
-			if ( ! @copy( $full, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( 0 === $count % 100 ) {
+				$this->hold_maintenance();
+			}
+			if ( ! $this->restore_file( $full, $target ) ) {
 				return array(
 					'ok'    => false,
 					'error' => 'Failed to restore file: ' . $rel,
@@ -449,21 +501,183 @@ class UC_Migrate_Import {
 	}
 
 	/**
-	 * True when both URLs are the same host but different directories,
-	 * such as http://localhost/uc.co and http://localhost/uc.com.
+	 * Point RewriteBase and the front-controller rule at $url's path.
+	 *
+	 * flush_rewrite_rules() builds those lines from home_url(). Calling this
+	 * with the New URL afterwards corrects the file when that read was stale.
+	 *
+	 * @return array{ok:bool,root?:string,error?:string}
 	 */
-	private static function other_directory_on_same_host( string $candidate, string $install ): bool {
-		$left  = wp_parse_url( $candidate );
-		$right = wp_parse_url( $install );
-		if ( empty( $left['host'] ) || empty( $right['host'] ) ) {
-			return false;
+	public static function align_htaccess( string $url ): array {
+		$path = wp_parse_url( $url, PHP_URL_PATH );
+		$root = '/' . trim( is_string( $path ) ? $path : '', '/' );
+		if ( '/' !== $root ) {
+			$root .= '/';
 		}
-		if ( strtolower( (string) $left['host'] ) !== strtolower( (string) $right['host'] ) ) {
-			return false;
+
+		$file = ABSPATH . '.htaccess';
+		if ( ! is_readable( $file ) || ! is_writable( $file ) ) {
+			return array(
+				'ok'    => false,
+				'error' => '.htaccess is not writable by the PHP user',
+			);
 		}
-		$left_path  = untrailingslashit( (string) ( $left['path'] ?? '' ) );
-		$right_path = untrailingslashit( (string) ( $right['path'] ?? '' ) );
-		return $left_path !== $right_path;
+
+		$contents = file_get_contents( $file );
+		if ( ! is_string( $contents ) ) {
+			return array(
+				'ok'    => false,
+				'error' => 'Could not read .htaccess',
+			);
+		}
+
+		$base_count = 0;
+		$rule_count = 0;
+		$next       = preg_replace( '/^RewriteBase\s+\S+/m', 'RewriteBase ' . $root, $contents, 1, $base_count );
+		if ( is_string( $next ) ) {
+			$next = preg_replace(
+				'/^RewriteRule\s+\.\s+\S*index\.php\s+\[L\]/m',
+				'RewriteRule . ' . $root . 'index.php [L]',
+				$next,
+				1,
+				$rule_count
+			);
+		}
+		if ( ! is_string( $next ) || ( 0 === $base_count && 0 === $rule_count ) ) {
+			return array(
+				'ok'    => false,
+				'error' => '.htaccess has no WordPress rewrite block',
+			);
+		}
+		if ( false === file_put_contents( $file, $next ) ) {
+			return array(
+				'ok'    => false,
+				'error' => 'Could not write .htaccess',
+			);
+		}
+
+		return array(
+			'ok'   => true,
+			'root' => $root,
+		);
+	}
+
+	/**
+	 * Keep other HTTP entry points out of WordPress while tables are reloading.
+	 * The timestamp is refreshed during long imports; WordPress ignores a
+	 * .maintenance file older than ten minutes.
+	 */
+	private function hold_maintenance(): void {
+		$file = ABSPATH . '.maintenance';
+		if ( is_file( $file ) ) {
+			$body = file_get_contents( $file );
+			if ( ! is_string( $body ) || ! str_contains( $body, 'uc-migrate' ) ) {
+				return;
+			}
+		}
+		$stamp = time();
+		file_put_contents( $file, "<?php \$upgrading = {$stamp}; /* uc-migrate */\n" );
+	}
+
+	private function release_maintenance(): void {
+		$file = ABSPATH . '.maintenance';
+		if ( ! is_file( $file ) ) {
+			return;
+		}
+		$body = file_get_contents( $file );
+		if ( is_string( $body ) && str_contains( $body, 'uc-migrate' ) ) {
+			unlink( $file );
+		}
+	}
+
+	/**
+	 * This request would otherwise spawn wp-cron, which inserts options while
+	 * the dump is replaying those same rows.
+	 */
+	private function block_loopback_cron(): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) {
+				unset( $args );
+				if ( is_string( $url ) && str_contains( $url, 'wp-cron.php' ) ) {
+					return array(
+						'headers'  => array(),
+						'body'     => '',
+						'response' => array(
+							'code'    => 200,
+							'message' => 'OK',
+						),
+						'cookies'  => array(),
+						'filename' => null,
+					);
+				}
+				return $pre;
+			},
+			10,
+			3
+		);
+	}
+
+	/**
+	 * Force home_url() and site_url() to the New URL for the permalink flush.
+	 */
+	private function pin_request_urls( string $url ): void {
+		$url     = untrailingslashit( $url );
+		$option  = static function () use ( $url ) {
+			return $url;
+		};
+		$built   = static function ( $computed, $path = '' ) use ( $url ) {
+			unset( $computed );
+			$path = is_string( $path ) ? $path : '';
+			if ( '' === $path ) {
+				return $url;
+			}
+			return trailingslashit( $url ) . ltrim( $path, '/' );
+		};
+		$this->url_pin = array( $option, $built );
+		foreach ( array( 'pre_option_home', 'pre_option_siteurl', 'option_home', 'option_siteurl' ) as $hook ) {
+			add_filter( $hook, $option, PHP_INT_MAX );
+		}
+		add_filter( 'home_url', $built, PHP_INT_MAX, 2 );
+		add_filter( 'site_url', $built, PHP_INT_MAX, 2 );
+	}
+
+	private function unpin_request_urls(): void {
+		if ( ! is_array( $this->url_pin ) ) {
+			return;
+		}
+		list( $option, $built ) = $this->url_pin;
+		foreach ( array( 'pre_option_home', 'pre_option_siteurl', 'option_home', 'option_siteurl' ) as $hook ) {
+			remove_filter( $hook, $option, PHP_INT_MAX );
+		}
+		remove_filter( 'home_url', $built, PHP_INT_MAX );
+		remove_filter( 'site_url', $built, PHP_INT_MAX );
+		$this->url_pin = null;
+	}
+
+	private function skip_restore_path( string $rel ): bool {
+		if ( str_starts_with( $rel, 'uploads/uc-migrate' ) || str_starts_with( $rel, 'plugins/uc-migrate' ) ) {
+			return true;
+		}
+		return '.git' === $rel || str_starts_with( $rel, '.git/' ) || str_contains( $rel, '/.git/' );
+	}
+
+	/**
+	 * copy() cannot replace a file the PHP user does not own. When the
+	 * directory is writable, remove that file and copy a new one into its place.
+	 */
+	private function restore_file( string $source, string $target ): bool {
+		if ( @copy( $source, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			return true;
+		}
+		$parent = dirname( $target );
+		if ( is_file( $target ) && is_writable( $parent ) ) {
+			@unlink( $target ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( @copy( $source, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function url_variants( string $url ): array {

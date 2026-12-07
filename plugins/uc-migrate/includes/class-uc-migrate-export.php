@@ -896,8 +896,11 @@ class UC_Migrate_Export {
 
 	private function sql_escape( string $value ): string {
 		global $wpdb;
-		if ( method_exists( $wpdb, '_real_escape' ) ) {
-			return $wpdb->_real_escape( $value );
+		// _real_escape() also swaps every % for a per-request placeholder.
+		// That placeholder is only removed when the SQL is executed in the
+		// same request, so a dump would store permalink tags as {hash}postname{hash}.
+		if ( isset( $wpdb->dbh ) && $wpdb->dbh instanceof mysqli ) {
+			return mysqli_real_escape_string( $wpdb->dbh, $value );
 		}
 		return addslashes( $value );
 	}
