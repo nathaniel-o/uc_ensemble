@@ -3,7 +3,7 @@
  * Plugin Name:       UC Site Migrate
  * Plugin URI:        https://untouchedcocktails.com
  * Description:       Study plugin: export/import WordPress database + wp-content as a .zip, with chunked upload and serialized-safe URL rewrite.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Nathaniel
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UC_MIGRATE_VERSION', '0.1.0' );
+define( 'UC_MIGRATE_VERSION', '0.2.0' );
 define( 'UC_MIGRATE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UC_MIGRATE_URL', plugin_dir_url( __FILE__ ) );
 define( 'UC_MIGRATE_BASENAME', plugin_basename( __FILE__ ) );
@@ -33,6 +33,9 @@ require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-admin.php';
  */
 function uc_migrate_init() {
 	UC_Migrate_Storage::ensure_dirs();
+
+	$export = new UC_Migrate_Export();
+	$export->hooks();
 
 	if ( is_admin() ) {
 		$admin = new UC_Migrate_Admin();

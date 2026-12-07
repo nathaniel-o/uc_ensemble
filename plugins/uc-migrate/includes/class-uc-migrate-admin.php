@@ -16,7 +16,6 @@ class UC_Migrate_Admin {
 	public function hooks(): void {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
-		add_action( 'admin_post_uc_migrate_export', array( $this, 'handle_export' ) );
 		add_action( 'admin_post_uc_migrate_import_path', array( $this, 'handle_import_path' ) );
 		add_action( 'admin_post_uc_migrate_download', array( $this, 'handle_download' ) );
 		add_action( 'admin_post_uc_migrate_delete', array( $this, 'handle_delete' ) );
@@ -62,14 +61,18 @@ class UC_Migrate_Admin {
 			'uc-migrate-admin',
 			'ucMigrate',
 			array(
-				'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
-				'nonce'     => wp_create_nonce( 'uc_migrate_chunk' ),
-				'chunkSize' => UC_MIGRATE_CHUNK_SIZE,
-				'importUrl' => admin_url( 'admin-post.php' ),
-				'i18n'      => array(
-					'uploading' => __( 'Uploading…', 'uc-migrate' ),
-					'done'      => __( 'Upload complete. Starting import…', 'uc-migrate' ),
-					'error'     => __( 'Upload failed.', 'uc-migrate' ),
+				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
+				'nonce'       => wp_create_nonce( 'uc_migrate_export' ),
+				'chunkNonce'  => wp_create_nonce( 'uc_migrate_chunk' ),
+				'chunkSize'   => UC_MIGRATE_CHUNK_SIZE,
+				'importUrl'   => admin_url( 'admin-post.php' ),
+				'i18n'        => array(
+					'uploading'        => __( 'Uploading…', 'uc-migrate' ),
+					'done'             => __( 'Upload complete. Starting import…', 'uc-migrate' ),
+					'error'            => __( 'Request failed.', 'uc-migrate' ),
+					'exportStart'      => __( 'Starting export…', 'uc-migrate' ),
+					'exportDone'       => __( 'Export complete.', 'uc-migrate' ),
+					'exportCancelled'  => __( 'Export cancelled.', 'uc-migrate' ),
 				),
 			)
 		);
@@ -155,36 +158,6 @@ class UC_Migrate_Admin {
 			'<div class="notice %s is-dismissible"><p>%s</p></div>',
 			esc_attr( $class ),
 			esc_html( $msg )
-		);
-	}
-
-	public function handle_export(): void {
-		$this->guard_post( 'uc_migrate_export' );
-
-		$exporter = new UC_Migrate_Export();
-		$result   = $exporter->run(
-			array(
-				'exclude_aio' => ! empty( $_POST['exclude_aio'] ),
-			)
-		);
-
-		if ( empty( $result['ok'] ) ) {
-			$this->redirect(
-				'export',
-				$result['error'] ?? __( 'Export failed.', 'uc-migrate' ),
-				'error'
-			);
-		}
-
-		$name = basename( (string) $result['path'] );
-		$this->redirect(
-			'export',
-			sprintf(
-				/* translators: %s: zip filename */
-				__( 'Export ready: %s', 'uc-migrate' ),
-				$name
-			),
-			'success'
 		);
 	}
 

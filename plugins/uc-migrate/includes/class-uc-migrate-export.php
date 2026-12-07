@@ -1,6 +1,9 @@
 <?php
 /**
- * Export database + wp-content into a .zip archive.
+ * Stepped export: database + wp-content into a .zip via short AJAX ticks.
+ *
+ * Avoids gateway 504s by never doing the whole site in one HTTP request.
+ * Files are added into the zip from their live paths (no full wp-content duplicate).
  *
  * @package UC_Migrate
  */
@@ -11,7 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class UC_Migrate_Export {
 
-	const BATCH_ROWS = 200;
+	const BATCH_ROWS     = 200;
+	const STEP_SECONDS   = 12;
+	const JOB_OPTION     = 'uc_migrate_export_job';
+	const TABLES_PER_TICK = 2;
 
 	/** @var string[] */
 	private $exclude_dir_names = array(
@@ -25,13 +31,103 @@ class UC_Migrate_Export {
 		'all-in-one-wp-migration',
 	);
 
+	public function hooks(): void {
+		add_action( 'wp_ajax_uc_migrate_export_start', array( $this, 'ajax_start' ) );
+		add_action( 'wp_ajax_uc_migrate_export_step', array( $this, 'ajax_step' ) );
+		add_action( 'wp_ajax_uc_migrate_export_status', array( $this, 'ajax_status' ) );
+		add_action( 'wp_ajax_uc_migrate_export_cancel', array( $this, 'ajax_cancel' ) );
+	}
+
 	/**
-	 * Build a full site archive under uploads/uc-migrate/exports/.
+	 * Blocking full run (CLI / small sites). Prefer ajax_* for browser.
 	 *
 	 * @param array{exclude_aio?:bool} $args Options.
 	 * @return array{ok:bool,path?:string,url?:string,error?:string,manifest?:array}
 	 */
 	public function run( array $args = array() ): array {
+		$start = $this->start_job( ! empty( $args['exclude_aio'] ) );
+		if ( empty( $start['ok'] ) ) {
+			return $start;
+		}
+
+		$guard = 0;
+		while ( $guard < 100000 ) {
+			++$guard;
+			$result = $this->tick();
+			if ( empty( $result['ok'] ) ) {
+				return array(
+					'ok'    => false,
+					'error' => $result['error'] ?? 'Export failed.',
+				);
+			}
+			if ( ! empty( $result['done'] ) ) {
+				return array(
+					'ok'       => true,
+					'path'     => $result['path'] ?? '',
+					'url'      => $result['url'] ?? '',
+					'manifest' => $result['manifest'] ?? null,
+				);
+			}
+		}
+
+		return array(
+			'ok'    => false,
+			'error' => 'Export exceeded step guard limit.',
+		);
+	}
+
+	public function ajax_start(): void {
+		$this->authorize();
+		$exclude_aio = ! empty( $_POST['exclude_aio'] );
+		$result      = $this->start_job( $exclude_aio );
+		if ( empty( $result['ok'] ) ) {
+			wp_send_json_error( array( 'message' => $result['error'] ?? 'Could not start export.' ), 500 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	public function ajax_step(): void {
+		$this->authorize();
+		$result = $this->tick();
+		if ( empty( $result['ok'] ) ) {
+			wp_send_json_error(
+				array(
+					'message' => $result['error'] ?? 'Export step failed.',
+					'job'     => $this->get_job(),
+				),
+				500
+			);
+		}
+		wp_send_json_success( $result );
+	}
+
+	public function ajax_status(): void {
+		$this->authorize();
+		$job = $this->get_job();
+		wp_send_json_success(
+			array(
+				'job' => $job,
+			)
+		);
+	}
+
+	public function ajax_cancel(): void {
+		$this->authorize();
+		$job = $this->get_job();
+		if ( is_array( $job ) && ! empty( $job['work_dir'] ) ) {
+			UC_Migrate_Storage::rrmdir( (string) $job['work_dir'] );
+		}
+		if ( is_array( $job ) && ! empty( $job['zip_path'] ) && is_file( (string) $job['zip_path'] ) ) {
+			@unlink( (string) $job['zip_path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		delete_option( self::JOB_OPTION );
+		wp_send_json_success( array( 'cancelled' => true ) );
+	}
+
+	/**
+	 * @return array{ok:bool,error?:string,job?:array}
+	 */
+	private function start_job( bool $exclude_aio ): array {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			return array(
 				'ok'    => false,
@@ -39,31 +135,230 @@ class UC_Migrate_Export {
 			);
 		}
 
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-		@ini_set( 'memory_limit', '512M' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-
 		UC_Migrate_Storage::ensure_dirs();
+
+		$old = $this->get_job();
+		if ( is_array( $old ) && ! empty( $old['work_dir'] ) && is_dir( (string) $old['work_dir'] ) ) {
+			UC_Migrate_Storage::rrmdir( (string) $old['work_dir'] );
+		}
 
 		$stamp    = gmdate( 'Ymd-His' );
 		$work_dir = trailingslashit( UC_Migrate_Storage::staging_dir() ) . 'export-' . $stamp;
 		wp_mkdir_p( $work_dir );
 
-		$sql_path = trailingslashit( $work_dir ) . 'database.sql';
-		$dump     = $this->dump_database( $sql_path );
-		if ( ! $dump['ok'] ) {
-			UC_Migrate_Storage::rrmdir( $work_dir );
-			return $dump;
+		$zip_name = 'uc-migrate-' . $stamp . '.zip';
+		$zip_path = trailingslashit( UC_Migrate_Storage::exports_dir() ) . $zip_name;
+
+		$queue = $this->initial_queue();
+		$job   = array(
+			'id'            => $stamp,
+			'phase'         => 'database_init',
+			'exclude_aio'   => $exclude_aio,
+			'work_dir'      => $work_dir,
+			'zip_path'      => $zip_path,
+			'zip_name'      => $zip_name,
+			'sql_path'      => trailingslashit( $work_dir ) . 'database.sql',
+			'tables'        => array(),
+			'table_index'   => 0,
+			'queue'         => $queue,
+			'files_added'   => 0,
+			'bytes_added'   => 0,
+			'message'       => 'Starting export…',
+			'percent'       => 1,
+			'started_at'    => time(),
+			'updated_at'    => time(),
+			'error'         => null,
+		);
+
+		$this->save_job( $job );
+
+		return array(
+			'ok'  => true,
+			'job' => $job,
+		);
+	}
+
+	/**
+	 * One short tick of export work.
+	 *
+	 * @return array{ok:bool,done?:bool,error?:string,message?:string,percent?:int,path?:string,url?:string,manifest?:array,job?:array}
+	 */
+	public function tick(): array {
+		@set_time_limit( self::STEP_SECONDS + 30 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		@ini_set( 'memory_limit', '512M' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		$job = $this->get_job();
+		if ( ! is_array( $job ) ) {
+			return array(
+				'ok'    => false,
+				'error' => 'No export job in progress.',
+			);
 		}
 
-		$content_dir = trailingslashit( $work_dir ) . 'wp-content';
-		wp_mkdir_p( $content_dir );
+		$phase = (string) ( $job['phase'] ?? '' );
 
-		$exclude_aio = ! empty( $args['exclude_aio'] );
-		$copied      = $this->copy_wp_content( WP_CONTENT_DIR, $content_dir, $exclude_aio );
-		if ( ! $copied['ok'] ) {
-			UC_Migrate_Storage::rrmdir( $work_dir );
-			return $copied;
+		try {
+			switch ( $phase ) {
+				case 'database_init':
+					$job = $this->phase_database_init( $job );
+					break;
+				case 'database':
+					$job = $this->phase_database( $job );
+					break;
+				case 'zip_sql':
+					$job = $this->phase_zip_sql( $job );
+					break;
+				case 'files':
+					$job = $this->phase_files( $job );
+					break;
+				case 'finalize':
+					$job = $this->phase_finalize( $job );
+					break;
+				case 'done':
+					return $this->done_payload( $job );
+				case 'error':
+					return array(
+						'ok'    => false,
+						'error' => (string) ( $job['error'] ?? 'Export failed.' ),
+						'job'   => $job,
+					);
+				default:
+					return array(
+						'ok'    => false,
+						'error' => 'Unknown export phase: ' . $phase,
+					);
+			}
+		} catch ( Throwable $e ) {
+			$job['phase']  = 'error';
+			$job['error']  = $e->getMessage();
+			$job['message'] = 'Error: ' . $e->getMessage();
+			$this->save_job( $job );
+			return array(
+				'ok'    => false,
+				'error' => $e->getMessage(),
+				'job'   => $job,
+			);
 		}
+
+		$this->save_job( $job );
+
+		if ( 'done' === $job['phase'] ) {
+			return $this->done_payload( $job );
+		}
+		if ( 'error' === $job['phase'] ) {
+			return array(
+				'ok'    => false,
+				'error' => (string) ( $job['error'] ?? 'Export failed.' ),
+				'job'   => $job,
+			);
+		}
+
+		return array(
+			'ok'      => true,
+			'done'    => false,
+			'message' => (string) ( $job['message'] ?? '' ),
+			'percent' => (int) ( $job['percent'] ?? 0 ),
+			'job'     => $job,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $job Job.
+	 * @return array<string,mixed>
+	 */
+	private function phase_database_init( array $job ): array {
+		global $wpdb;
+
+		$path = (string) $job['sql_path'];
+		$fh   = fopen( $path, 'wb' );
+		if ( ! $fh ) {
+			$job['phase'] = 'error';
+			$job['error'] = 'Could not open SQL dump for writing.';
+			return $job;
+		}
+
+		$prefix = $wpdb->prefix;
+		$like   = $wpdb->esc_like( $prefix ) . '%';
+		$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) );
+		if ( ! is_array( $tables ) || empty( $tables ) ) {
+			fclose( $fh );
+			$job['phase'] = 'error';
+			$job['error'] = 'No tables found for prefix ' . $prefix;
+			return $job;
+		}
+
+		fwrite( $fh, "-- UC Site Migrate SQL dump\n" );
+		fwrite( $fh, '-- Generated: ' . gmdate( 'c' ) . "\n" );
+		fwrite( $fh, '-- Prefix: ' . $prefix . "\n" );
+		fwrite( $fh, "SET NAMES utf8mb4;\n" );
+		fwrite( $fh, "SET FOREIGN_KEY_CHECKS=0;\n\n" );
+		fclose( $fh );
+
+		$job['tables']      = array_values( array_map( 'strval', $tables ) );
+		$job['table_index'] = 0;
+		$job['phase']       = 'database';
+		$job['message']     = sprintf( 'Dumping database (0 / %d tables)…', count( $tables ) );
+		$job['percent']     = 5;
+		return $job;
+	}
+
+	/**
+	 * @param array<string,mixed> $job Job.
+	 * @return array<string,mixed>
+	 */
+	private function phase_database( array $job ): array {
+		$tables = isset( $job['tables'] ) && is_array( $job['tables'] ) ? $job['tables'] : array();
+		$index  = (int) ( $job['table_index'] ?? 0 );
+		$total  = count( $tables );
+		$path   = (string) $job['sql_path'];
+		$fh     = fopen( $path, 'ab' );
+		if ( ! $fh ) {
+			$job['phase'] = 'error';
+			$job['error'] = 'Could not append to SQL dump.';
+			return $job;
+		}
+
+		$deadline = time() + self::STEP_SECONDS;
+		$n        = 0;
+		while ( $index < $total && $n < self::TABLES_PER_TICK && time() < $deadline ) {
+			$this->dump_table( $fh, (string) $tables[ $index ] );
+			++$index;
+			++$n;
+		}
+		fclose( $fh );
+
+		$job['table_index'] = $index;
+		if ( $index >= $total ) {
+			$fh = fopen( $path, 'ab' );
+			if ( $fh ) {
+				fwrite( $fh, "SET FOREIGN_KEY_CHECKS=1;\n" );
+				fclose( $fh );
+			}
+			$job['phase']   = 'zip_sql';
+			$job['message'] = 'Database dump complete. Opening archive…';
+			$job['percent'] = 20;
+		} else {
+			$job['message'] = sprintf( 'Dumping database (%d / %d tables)…', $index, $total );
+			$job['percent'] = 5 + (int) floor( ( $index / max( 1, $total ) ) * 15 );
+		}
+		return $job;
+	}
+
+	/**
+	 * Create zip and add database.sql + placeholder manifest.
+	 *
+	 * @param array<string,mixed> $job Job.
+	 * @return array<string,mixed>
+	 */
+	private function phase_zip_sql( array $job ): array {
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( (string) $job['zip_path'], ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
+			$job['phase'] = 'error';
+			$job['error'] = 'Could not create zip archive.';
+			return $job;
+		}
+
+		$zip->addFile( (string) $job['sql_path'], 'database.sql' );
 
 		$manifest = array(
 			'plugin'       => 'uc-migrate',
@@ -74,40 +369,206 @@ class UC_Migrate_Export {
 			'table_prefix' => $GLOBALS['wpdb']->prefix,
 			'wp_version'   => get_bloginfo( 'version' ),
 			'php_version'  => PHP_VERSION,
-			'includes'     => array(
-				'database.sql',
-				'wp-content/',
-			),
-			'file_count'   => $copied['file_count'],
-			'sql_bytes'    => (int) filesize( $sql_path ),
+			'includes'     => array( 'database.sql', 'wp-content/' ),
+			'status'       => 'in_progress',
 		);
+		$manifest_path = trailingslashit( (string) $job['work_dir'] ) . 'manifest.json';
+		file_put_contents( $manifest_path, wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		$zip->addFile( $manifest_path, 'manifest.json' );
+		$zip->close();
 
-		$manifest_path = trailingslashit( $work_dir ) . 'manifest.json';
-		file_put_contents(
-			$manifest_path,
-			wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES )
-		);
+		$job['manifest_path'] = $manifest_path;
+		$job['phase']         = 'files';
+		$job['message']       = 'Archiving wp-content files…';
+		$job['percent']       = 22;
+		return $job;
+	}
 
-		$zip_name = 'uc-migrate-' . $stamp . '.zip';
-		$zip_path = trailingslashit( UC_Migrate_Storage::exports_dir() ) . $zip_name;
+	/**
+	 * BFS over wp-content, adding files to the zip in short bursts.
+	 *
+	 * @param array<string,mixed> $job Job.
+	 * @return array<string,mixed>
+	 */
+	private function phase_files( array $job ): array {
+		$queue       = isset( $job['queue'] ) && is_array( $job['queue'] ) ? $job['queue'] : array();
+		$exclude_aio = ! empty( $job['exclude_aio'] );
+		$src_root    = rtrim( WP_CONTENT_DIR, '/\\' );
+		$deadline    = time() + self::STEP_SECONDS;
+		$added       = 0;
+		$bytes       = 0;
 
-		$zipped = $this->zip_directory( $work_dir, $zip_path );
-		UC_Migrate_Storage::rrmdir( $work_dir );
-
-		if ( ! $zipped['ok'] ) {
-			return $zipped;
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( (string) $job['zip_path'] ) ) {
+			$job['phase'] = 'error';
+			$job['error'] = 'Could not reopen zip archive.';
+			return $job;
 		}
 
+		while ( ! empty( $queue ) && time() < $deadline ) {
+			$rel = (string) array_shift( $queue );
+			$rel = ltrim( str_replace( '\\', '/', $rel ), '/' );
+			if ( '' === $rel || $this->should_exclude( $rel, $exclude_aio ) ) {
+				continue;
+			}
+
+			$full = $src_root . '/' . $rel;
+			if ( is_dir( $full ) ) {
+				$entries = @scandir( $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				if ( ! is_array( $entries ) ) {
+					continue;
+				}
+				foreach ( $entries as $entry ) {
+					if ( '.' === $entry || '..' === $entry ) {
+						continue;
+					}
+					$child_rel = $rel . '/' . $entry;
+					if ( $this->should_exclude( $child_rel, $exclude_aio ) ) {
+						continue;
+					}
+					$queue[] = $child_rel;
+				}
+				continue;
+			}
+
+			if ( ! is_file( $full ) || ! is_readable( $full ) ) {
+				continue;
+			}
+
+			$zip_rel = 'wp-content/' . $rel;
+			// Store media as-is (already compressed); faster and avoids gateway pressure.
+			$zip->addFile( $full, $zip_rel );
+			if ( method_exists( $zip, 'setCompressionName' ) ) {
+				$zip->setCompressionName( $zip_rel, ZipArchive::CM_STORE );
+			}
+
+			++$added;
+			$size = (int) @filesize( $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$bytes += max( 0, $size );
+
+			// ZipArchive reads file contents on close() — keep each tick small enough for gateways.
+			if ( $size > 16 * 1024 * 1024 || $bytes >= 24 * 1024 * 1024 || $added >= 25 ) {
+				break;
+			}
+		}
+
+		$zip->close();
+
+		$job['queue']       = array_values( $queue );
+		$job['files_added'] = (int) ( $job['files_added'] ?? 0 ) + $added;
+		$job['bytes_added'] = (int) ( $job['bytes_added'] ?? 0 ) + $bytes;
+
+		if ( empty( $queue ) ) {
+			$job['phase']   = 'finalize';
+			$job['message'] = sprintf(
+				'Packed %d files (%s). Finalizing…',
+				(int) $job['files_added'],
+				UC_Migrate_Storage::format_bytes( (int) $job['bytes_added'] )
+			);
+			$job['percent'] = 95;
+		} else {
+			$job['message'] = sprintf(
+				'Archiving files… %d packed, %d paths queued (%s)',
+				(int) $job['files_added'],
+				count( $queue ),
+				UC_Migrate_Storage::format_bytes( (int) $job['bytes_added'] )
+			);
+			// Asymptotic progress while queue shrinks unpredictably.
+			$queued         = count( $queue );
+			$done_guess     = (int) $job['files_added'];
+			$job['percent'] = min( 94, 22 + (int) floor( 70 * ( $done_guess / max( 1, $done_guess + $queued ) ) ) );
+		}
+
+		return $job;
+	}
+
+	/**
+	 * @param array<string,mixed> $job Job.
+	 * @return array<string,mixed>
+	 */
+	private function phase_finalize( array $job ): array {
+		$manifest = array(
+			'plugin'       => 'uc-migrate',
+			'version'      => UC_MIGRATE_VERSION,
+			'created_at'   => gmdate( 'c' ),
+			'source_url'   => home_url( '/' ),
+			'siteurl'      => site_url( '/' ),
+			'table_prefix' => $GLOBALS['wpdb']->prefix,
+			'wp_version'   => get_bloginfo( 'version' ),
+			'php_version'  => PHP_VERSION,
+			'includes'     => array( 'database.sql', 'wp-content/' ),
+			'file_count'   => (int) ( $job['files_added'] ?? 0 ),
+			'bytes_added'  => (int) ( $job['bytes_added'] ?? 0 ),
+			'sql_bytes'    => is_file( (string) $job['sql_path'] ) ? (int) filesize( (string) $job['sql_path'] ) : 0,
+			'status'       => 'complete',
+		);
+
+		$manifest_path = isset( $job['manifest_path'] ) ? (string) $job['manifest_path'] : trailingslashit( (string) $job['work_dir'] ) . 'manifest.json';
+		file_put_contents( $manifest_path, wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+
+		$zip = new ZipArchive();
+		if ( true === $zip->open( (string) $job['zip_path'] ) ) {
+			$zip->addFile( $manifest_path, 'manifest.json' );
+			$zip->close();
+		}
+
+		if ( ! empty( $job['work_dir'] ) ) {
+			UC_Migrate_Storage::rrmdir( (string) $job['work_dir'] );
+		}
+
+		$job['manifest']  = $manifest;
+		$job['phase']     = 'done';
+		$job['message']   = sprintf(
+			'Export ready: %s (%s)',
+			(string) $job['zip_name'],
+			UC_Migrate_Storage::format_bytes( is_file( (string) $job['zip_path'] ) ? (int) filesize( (string) $job['zip_path'] ) : 0 )
+		);
+		$job['percent']   = 100;
+		$job['work_dir']  = '';
+		return $job;
+	}
+
+	/**
+	 * @param array<string,mixed> $job Job.
+	 * @return array{ok:bool,done:bool,message:string,percent:int,path:string,url:string,manifest?:array,job:array}
+	 */
+	private function done_payload( array $job ): array {
 		return array(
 			'ok'       => true,
-			'path'     => $zip_path,
-			'url'      => trailingslashit( UC_Migrate_Storage::root_url() ) . 'exports/' . $zip_name,
-			'manifest' => $manifest,
+			'done'     => true,
+			'message'  => (string) ( $job['message'] ?? 'Done' ),
+			'percent'  => 100,
+			'path'     => (string) ( $job['zip_path'] ?? '' ),
+			'url'      => trailingslashit( UC_Migrate_Storage::root_url() ) . 'exports/' . (string) ( $job['zip_name'] ?? '' ),
+			'manifest' => isset( $job['manifest'] ) && is_array( $job['manifest'] ) ? $job['manifest'] : null,
+			'job'      => $job,
 		);
 	}
 
 	/**
-	 * Dump all tables with the current prefix into an SQL file.
+	 * @return string[] Relative paths under wp-content.
+	 */
+	private function initial_queue(): array {
+		$root    = rtrim( WP_CONTENT_DIR, '/\\' );
+		$entries = @scandir( $root ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$queue   = array();
+		if ( ! is_array( $entries ) ) {
+			return $queue;
+		}
+		foreach ( $entries as $entry ) {
+			if ( '.' === $entry || '..' === $entry ) {
+				continue;
+			}
+			if ( $this->should_exclude( $entry, true ) ) {
+				continue;
+			}
+			$queue[] = $entry;
+		}
+		return $queue;
+	}
+
+	/**
+	 * Dump all tables with the current prefix into an SQL file (blocking helper).
 	 *
 	 * @return array{ok:bool,error?:string,tables?:int}
 	 */
@@ -140,8 +601,7 @@ class UC_Migrate_Export {
 		fwrite( $fh, "SET FOREIGN_KEY_CHECKS=0;\n\n" );
 
 		foreach ( $tables as $table ) {
-			$table = (string) $table;
-			$this->dump_table( $fh, $table );
+			$this->dump_table( $fh, (string) $table );
 		}
 
 		fwrite( $fh, "SET FOREIGN_KEY_CHECKS=1;\n" );
@@ -217,66 +677,6 @@ class UC_Migrate_Export {
 		return addslashes( $value );
 	}
 
-	/**
-	 * Copy wp-content tree with excludes.
-	 *
-	 * @return array{ok:bool,file_count?:int,error?:string}
-	 */
-	private function copy_wp_content( string $src, string $dst, bool $exclude_aio ): array {
-		$count   = 0;
-		$src     = rtrim( $src, '/\\' );
-		$src_len = strlen( $src );
-
-		try {
-			$dir = new RecursiveDirectoryIterator( $src, FilesystemIterator::SKIP_DOTS );
-			$filter = new RecursiveCallbackFilterIterator(
-				$dir,
-				function ( $current ) use ( $src_len, $exclude_aio ) {
-					/** @var SplFileInfo $current */
-					$full = $current->getPathname();
-					$rel  = ltrim( substr( $full, $src_len ), '/\\' );
-					return ! $this->should_exclude( $rel, $exclude_aio );
-				}
-			);
-			$iterator = new RecursiveIteratorIterator( $filter, RecursiveIteratorIterator::SELF_FIRST );
-		} catch ( Exception $e ) {
-			return array(
-				'ok'    => false,
-				'error' => 'Could not read wp-content: ' . $e->getMessage(),
-			);
-		}
-
-		foreach ( $iterator as $item ) {
-			/** @var SplFileInfo $item */
-			$full   = $item->getPathname();
-			$rel    = ltrim( substr( $full, $src_len ), '/\\' );
-			$target = trailingslashit( $dst ) . $rel;
-			if ( $item->isDir() ) {
-				if ( ! is_dir( $target ) ) {
-					wp_mkdir_p( $target );
-				}
-				continue;
-			}
-
-			$parent = dirname( $target );
-			if ( ! is_dir( $parent ) ) {
-				wp_mkdir_p( $parent );
-			}
-			if ( ! @copy( $full, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-				return array(
-					'ok'    => false,
-					'error' => 'Failed to copy: ' . $rel,
-				);
-			}
-			++$count;
-		}
-
-		return array(
-			'ok'         => true,
-			'file_count' => $count,
-		);
-	}
-
 	private function should_exclude( string $rel, bool $exclude_aio ): bool {
 		$parts = preg_split( '#[\\\\/]#', $rel );
 		if ( ! is_array( $parts ) ) {
@@ -293,7 +693,6 @@ class UC_Migrate_Export {
 				return true;
 			}
 		}
-		// Skip our own storage even if nested oddly.
 		if ( str_starts_with( $rel, 'uploads/uc-migrate' ) ) {
 			return true;
 		}
@@ -301,55 +700,25 @@ class UC_Migrate_Export {
 	}
 
 	/**
-	 * Zip a directory's contents (not the directory name itself as sole root — files at zip root).
-	 *
-	 * @return array{ok:bool,error?:string}
+	 * @return array<string,mixed>|null
 	 */
-	private function zip_directory( string $source_dir, string $zip_path ): array {
-		$zip = new ZipArchive();
-		if ( true !== $zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-			return array(
-				'ok'    => false,
-				'error' => 'Could not create zip archive.',
-			);
+	private function get_job(): ?array {
+		$job = get_option( self::JOB_OPTION, null );
+		return is_array( $job ) ? $job : null;
+	}
+
+	/**
+	 * @param array<string,mixed> $job Job.
+	 */
+	private function save_job( array $job ): void {
+		$job['updated_at'] = time();
+		update_option( self::JOB_OPTION, $job, false );
+	}
+
+	private function authorize(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Forbidden.' ), 403 );
 		}
-
-		$source_dir = rtrim( $source_dir, '/\\' );
-		$src_len    = strlen( $source_dir );
-
-		try {
-			$iterator = new RecursiveIteratorIterator(
-				new RecursiveDirectoryIterator( $source_dir, FilesystemIterator::SKIP_DOTS ),
-				RecursiveIteratorIterator::LEAVES_ONLY
-			);
-		} catch ( Exception $e ) {
-			$zip->close();
-			return array(
-				'ok'    => false,
-				'error' => $e->getMessage(),
-			);
-		}
-
-		foreach ( $iterator as $file ) {
-			/** @var SplFileInfo $file */
-			if ( ! $file->isFile() ) {
-				continue;
-			}
-			$full    = $file->getPathname();
-			$rel     = ltrim( substr( $full, $src_len ), '/\\' );
-			$zip_rel = str_replace( '\\', '/', $rel );
-			$zip->addFile( $full, $zip_rel );
-		}
-
-		$zip->close();
-
-		if ( ! file_exists( $zip_path ) || filesize( $zip_path ) < 1 ) {
-			return array(
-				'ok'    => false,
-				'error' => 'Zip archive was empty or missing after write.',
-			);
-		}
-
-		return array( 'ok' => true );
+		check_ajax_referer( 'uc_migrate_export', 'nonce' );
 	}
 }

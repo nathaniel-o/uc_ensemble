@@ -13,20 +13,25 @@ $zips = UC_Migrate_Storage::list_zips();
 ?>
 <div class="uc-migrate-panel">
 	<h2><?php esc_html_e( 'Create archive', 'uc-migrate' ); ?></h2>
-	<p><?php esc_html_e( 'Packages the database (current table prefix) and wp-content (themes, plugins, uploads) into a .zip under uploads/uc-migrate/exports/.', 'uc-migrate' ); ?></p>
+	<p>
+		<?php esc_html_e( 'Packages the database and wp-content into a .zip using short AJAX steps (avoids 504 gateway timeouts on large media libraries). Files are zipped in place — no full duplicate of uploads.', 'uc-migrate' ); ?>
+	</p>
 
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-		<?php wp_nonce_field( 'uc_migrate_export' ); ?>
-		<input type="hidden" name="action" value="uc_migrate_export" />
+	<form id="uc-migrate-export-form">
 		<p>
 			<label>
-				<input type="checkbox" name="exclude_aio" value="1" checked />
+				<input type="checkbox" id="uc-migrate-exclude-aio" name="exclude_aio" value="1" checked />
 				<?php esc_html_e( 'Exclude All-in-One WP Migration plugin folders from the archive', 'uc-migrate' ); ?>
 			</label>
 		</p>
 		<p>
-			<button type="submit" class="button button-primary"><?php esc_html_e( 'Export site to .zip', 'uc-migrate' ); ?></button>
+			<button type="submit" class="button button-primary" id="uc-migrate-export-submit"><?php esc_html_e( 'Export site to .zip', 'uc-migrate' ); ?></button>
+			<button type="button" class="button" id="uc-migrate-export-cancel" hidden><?php esc_html_e( 'Cancel', 'uc-migrate' ); ?></button>
 		</p>
+		<div id="uc-migrate-export-progress" class="uc-migrate-progress" hidden>
+			<div class="uc-migrate-progress-bar"><span id="uc-migrate-export-bar"></span></div>
+			<p id="uc-migrate-export-status"></p>
+		</div>
 	</form>
 </div>
 
