@@ -2492,8 +2492,9 @@ h2.wp-block-heading.has-text-align-center {
 	.biographies{
 		grid-column: 2 / span 1;
 		grid-row: auto;
-		width: 94vw;
-		max-width: 94vw;
+		/* 94vw is wider than the padded content column and scrolls the page. */
+		width: min(94vw, 100%);
+		max-width: min(94vw, 100%);
 		/*display: flex;
 		align-content: space-between;*/
 		padding: 2%;
@@ -2562,6 +2563,34 @@ h2.wp-block-heading.has-text-align-center {
 	}
 	.biographies .bio-row--nso .wrap-photos {
 		order: -1;
+	}
+	/*
+	 * The custom copy is stored as one block per desktop line.
+	 * On a phone those blocks are the text, so let them run together
+	 * as a single paragraph under each photo instead of a stack of lines.
+	 */
+	.biographies .bio-row {
+		display: block;
+		text-align: left;
+		line-height: 1.5;
+	}
+	.biographies .bio-row > p,
+	.biographies .bio-row.is-island > p {
+		display: inline;
+		position: static;
+		width: auto;
+		height: auto;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+		clip: auto;
+		clip-path: none;
+		white-space: normal;
+		text-align: left;
+		line-height: inherit;
+	}
+	.biographies .bio-row > p:not(:empty)::after {
+		content: " ";
 	}
 	#JOT,
 	#NOT{
@@ -2687,16 +2716,16 @@ h2.wp-block-heading.has-text-align-center {
    (Julia's text on the left, Nathaniel's on the right) instead of stacking. */
 @media (min-width: 601px) and (max-width: 1366px) and (max-aspect-ratio: 3/2) {
 	.biographies {
-		width: min(92vw, 46rem);
-		max-width: min(92vw, 46rem);
+		width: min(92vw, 100%, 46rem);
+		max-width: min(92vw, 100%, 46rem);
 		--bio-img-w: 220px;
 		--bio-img-h: 260px;
 		--bio-island-above: 1.25em;
 	}
 	.is-layout-constrained > .biographies {
 		min-width: 0;
-		width: min(92vw, 46rem);
-		max-width: min(92vw, 46rem);
+		width: min(92vw, 100%, 46rem);
+		max-width: min(92vw, 100%, 46rem);
 	}
 
 	.biographies .bio-flow {
@@ -3695,5 +3724,108 @@ ol.wp-block-latest-comments {
 @media screen and (max-width: 480px) {
 	.uc-biography-single .col1:before {
 		display: none;
+	}
+}
+
+/*
+ * Phones and small tablets, including landscape.
+ * Keep every page inside the viewport: wrap lines that were forced onto
+ * one line, and stop vw widths from outgrowing the padded content column.
+ */
+@media (max-width: 932px) {
+	html {
+		overflow-x: clip;
+		max-width: 100%;
+	}
+
+	body,
+	.wp-site-blocks {
+		max-width: 100%;
+	}
+
+	.quote,
+	.quoteOne,
+	.quoteTwo,
+	.quoteThree,
+	.quote p,
+	.persistent-h1,
+	h1.wp-block-heading,
+	h2.wp-block-heading,
+	h3.wp-block-heading,
+	.summertime-cocktails figcaption,
+	.wp-block-media-text__content > h1.wp-block-heading {
+		text-wrap: wrap;
+		white-space: normal;
+		max-width: 100%;
+	}
+
+	.quoteOne,
+	.quoteTwo {
+		float: none;
+		width: 100%;
+		max-width: 100%;
+		margin-left: 0;
+		margin-right: 0;
+		box-sizing: border-box;
+	}
+
+	.biographies,
+	.is-layout-constrained > .biographies,
+	.image-gallery,
+	.about-container,
+	.wp-block-group.uc-island-bio {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	.wp-block-group.footer.has-background {
+		display: flex;
+		flex-flow: row wrap;
+		justify-content: flex-end;
+		align-items: center;
+		white-space: normal;
+		width: 100%;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.wp-block-group.footer.has-background .footer-logo {
+		flex: 0 0 auto;
+		max-width: 3.5rem;
+	}
+
+	.wp-block-group.footer.has-background > p {
+		flex: 1 1 auto;
+		min-width: 0;
+		white-space: normal;
+		overflow-wrap: break-word;
+		max-width: 100%;
+		text-align: right;
+	}
+
+	nav,
+	.uc-navigation.wp-block-group {
+		min-width: 0;
+		max-width: calc(100% - 1.2em);
+		box-sizing: border-box;
+	}
+
+	.wp-block-columns.is-layout-flex:has(.wp-block-column:nth-child(2)):not(:has(.wp-block-column:nth-child(3))) {
+		margin-left: 0;
+		margin-right: 0;
+	}
+
+	#scroll-container,
+	.summertime #scroll-container {
+		overflow: hidden;
+		max-width: 100%;
+	}
+
+	img,
+	video,
+	iframe,
+	table {
+		max-width: 100%;
 	}
 }
