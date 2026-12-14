@@ -269,7 +269,7 @@ class Cocktail_Images_Module {
                 
                 <div class="card">
                     <h2>Srcset Enhancement</h2>
-                    <p>Automatically enhance featured images' srcset with matching drink images by significant title words (punctuation-insensitive). This provides fallback options if the primary image fails to load.</p>
+                    <p>Each photo uses WordPress’s own srcset: the same file at thumbnail, medium, large, and the larger sizes. New uploads get those files again.</p>
                     
                     <div class="srcset-settings-section">
                         <label>
@@ -278,8 +278,11 @@ class Cocktail_Images_Module {
                         </label>
                         
                         <p class="description">
-                            When enabled, featured images will automatically include matching drink images in their srcset attribute, 
-                            providing robust fallback options for better user experience.
+                            Off, srcset is only that photo. On, up to three other full-size photos with the same title are added. The browser still picks one file by width, so a different photo of the drink can show.
+                        </p>
+                        <p class="description">
+                            On the live site, from the WordPress root, after this plugin is there:
+                            <code>php wp-content/plugins/drinks-plugin/bin/rebuild-default-srcset.php --write</code>
                         </p>
                         
                         <div style="margin-top: 10px;">
