@@ -54,7 +54,7 @@ class Cocktail_Images_Module {
         add_action('wp_ajax_check_featured_image', array($this, 'handle_check_featured_image'));
         add_action('wp_ajax_nopriv_check_featured_image', array($this, 'handle_check_featured_image'));
         
-        // Hook to prevent WordPress default image scaling
+        // Registered intermediate sizes pass through, so new uploads get a normal srcset.
         add_filter('intermediate_image_sizes_advanced', array($this, 'uc_serve_img_real_size'), 10, 1);
         add_action('wp_ajax_run_media_library_analysis', array($this, 'handle_run_media_library_analysis'));
         add_action('wp_ajax_sync_metadata', array($this, 'handle_sync_metadata'));
@@ -62,7 +62,8 @@ class Cocktail_Images_Module {
         add_action('wp_ajax_clear_srcset_cache', array($this, 'handle_clear_srcset_cache'));
         add_action('wp_ajax_rebuild_srcset_cache', array($this, 'handle_rebuild_srcset_cache'));
         
-        // Hook to enhance srcset with matching images
+        // Adds title-matched drink photos on top of WordPress's own size list.
+        // The checkbox cocktail_images_enhance_srcset turns that list off.
         add_filter('wp_calculate_image_srcset', array($this, 'enhance_srcset_with_matching_images'), 10, 5);
 
         // Random matching drink image at block render (first paint, no client swap)
@@ -1661,9 +1662,10 @@ class Cocktail_Images_Module {
         
         $enabled = isset($_POST['enabled']) ? (int)$_POST['enabled'] : 0;
         $enabled = (bool)$enabled;
-        
-        // Update the option
-        update_option('cocktail_images_enhance_srcset', $enabled);
+
+        // Store '' when off. A boolean false is not saved, and get_option()
+        // would then fall back to the default (on).
+        update_option('cocktail_images_enhance_srcset', $enabled ? '1' : '');
         
         wp_send_json_success(array(
             'message' => $enabled ? 'Srcset enhancement enabled' : 'Srcset enhancement disabled',
@@ -2219,12 +2221,11 @@ class MediaLibraryAnalysis {
     }
     
     /**
-     * Prevent WordPress default image scaling
-     * This function does one thing: disables WordPress's automatic image scaling
+     * Registered intermediate sizes are kept, so a new upload gets thumbnail,
+     * medium, large, and the 1536/2048 files WordPress lists in srcset.
      */
     public function uc_serve_img_real_size($sizes) {
-        // Return empty array to prevent WordPress from creating any scaled versions
-        return array();
+        return $sizes;
     }
     
 }
