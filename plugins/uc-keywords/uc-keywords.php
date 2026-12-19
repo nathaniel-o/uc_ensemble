@@ -3,7 +3,7 @@
  * Plugin Name:       UC Keywords
  * Plugin URI:        https://untouchedcocktails.com
  * Description:       In-browser keyword runs: n-gram tables, metrics, compare, and a migrate-style run catalogue. No Python.
- * Version:           0.1.0
+ * Version:           0.1.4
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Nathaniel
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UC_KEYWORDS_VERSION', '0.1.0' );
+define( 'UC_KEYWORDS_VERSION', '0.1.4' );
 define( 'UC_KEYWORDS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UC_KEYWORDS_URL', plugin_dir_url( __FILE__ ) );
 define( 'UC_KEYWORDS_BASENAME', plugin_basename( __FILE__ ) );
@@ -24,6 +24,7 @@ require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-storage.php';
 require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-analyzer.php';
 require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-crawl.php';
 require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-compare.php';
+require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-canvas.php';
 require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-runner.php';
 require_once UC_KEYWORDS_PATH . 'includes/class-uc-keywords-admin.php';
 

@@ -25,7 +25,7 @@ drinks-plugin/
 Central functions for:
 
 - **Title matching:** `drinks_extract_match_words()`, `drinks_normalize_title_for_matching()`, `drinks_titles_match_significant_words()`
-- **Image URLs:** `drinks_get_original_image_url()`, `drinks_trim_image_dimensions()`
+- **Image URLs:** `drinks_get_original_image_url()`, `drinks_trim_image_dimensions()` — drop WordPress `-123x456` size suffixes so drink `src` links use the unsuffixed file. See cocktail-images README, “Full-size image links”.
 - **Random alternates:** `drinks_find_all_matching_attachment_ids()`, `drinks_pick_random_matching_attachment_id()`, `drinks_get_attachment_image_render_data()`, `drinks_randomize_attachment_for_render()`
 
 Used by cocktail-images (page `core/image` render, srcset, AJAX cycling) and drinks-plugin (pop-out + carousel lightboxes).

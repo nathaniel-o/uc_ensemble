@@ -18,6 +18,16 @@ Carousel and drink search live in **drinks-plugin**. This module handles media-l
 - Skips banner images (title contains `banner`)
 - Timed `ucOneDrinkAllImages` cycles (5–40s) still run after load
 
+### Full-size image links
+WordPress normally makes smaller files (`photo-300x200.jpg`, `medium`, `large`) and lets `srcset` pick one of those for the layout width. On a photography site that substitutes a soft thumbnail for the picture that was uploaded.
+
+Two pieces undo that for drink photos. They do not turn off WordPress's separate 2560px `-scaled` copy (`big_image_size_threshold` is unchanged).
+
+- **`uc_serve_img_real_size()`** — `intermediate_image_sizes_advanced` filter. Returns an empty size list, so a new upload does not generate thumbnail, medium, or large files. Files uploaded before this filter still have those resized copies on disk.
+- **`drinks_trim_image_dimensions()` / `drinks_get_original_image_url()`** in `includes/drink-image-matching.php`. Strip a trailing `-123x456` before the extension and point `src` (and `data-orig-file`) at that unsuffixed file. Pop-outs, carousels, and AJAX render data use this. The same trim is in `src/image-utils.js` (`trimImageDimensions`, `trimSrcsetDimensions`) and runs when a drink photo cycles, so the browser is not left on a resized candidate. `srcsetForAttachment()` then drops sibling photos that srcset enhancement inserted, and keeps only candidates for the current file.
+
+`srcset` is still output. Enhancement (below) adds other full-size, title-matched photos as extra candidates. The bordered frame in `drinks-plugin/src/frontend.js` (`applyDrinkImageBorderFrame`) uses `data-orig-size` from the primary file, so a smaller `srcset` candidate cannot resize that frame.
+
 ### Srcset enhancement
 - **`enhance_srcset_with_matching_images()`** — `wp_calculate_image_srcset` filter
 - Adds up to 3 full-resolution alternate URLs for title-matched images

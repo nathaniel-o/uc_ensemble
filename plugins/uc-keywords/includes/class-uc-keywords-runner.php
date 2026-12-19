@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class UC_Keywords_Runner {
 
 	const OPTION = 'uc_keywords_run_job';
-	const PAGES_PER_STEP = 3;
+	const PAGES_PER_STEP = 1;
 
 	private UC_Keywords_Analyzer $analyzer;
 	private UC_Keywords_Crawl $crawl;
@@ -27,10 +27,6 @@ class UC_Keywords_Runner {
 	 * @return array|WP_Error
 	 */
 	public function start( array $args ) {
-		if ( get_option( self::OPTION ) ) {
-			return new WP_Error( 'uc_keywords_busy', __( 'A keyword run is already in progress.', 'uc-keywords' ) );
-		}
-
 		UC_Keywords_Storage::ensure_dirs();
 
 		$args = wp_parse_args(
@@ -53,7 +49,7 @@ class UC_Keywords_Runner {
 			'site'               => ! empty( $args['site'] ),
 			'max_pages'          => max( 1, min( 200, (int) $args['max_pages'] ) ),
 			'top'                => max( 0, (int) $args['top'] ),
-			'ngram_max'          => max( 1, min( 3, (int) $args['ngram_max'] ) ),
+			'ngram_max'          => max( 1, min( 6, (int) $args['ngram_max'] ) ),
 			'keep_stops'         => ! empty( $args['keep_stops'] ),
 			'urls'               => array(),
 			'index'              => 0,
@@ -62,11 +58,18 @@ class UC_Keywords_Runner {
 			'pages_ok'           => 0,
 			'staging'            => trailingslashit( UC_Keywords_Storage::staging_dir() ) . 'run-' . $stamp,
 			'phase'              => 'fetch',
+			'host'               => '',
 		);
+
+		$host = wp_parse_url( (string) $args['source'], PHP_URL_HOST );
+		if ( is_string( $host ) && '' !== $host ) {
+			$job['host'] = strtolower( $host );
+		}
 
 		if ( ! empty( $args['paste_text'] ) ) {
 			$job['source'] = $job['source'] ?: 'pasted-text';
 			$job['urls']   = array( '__paste__' );
+			$this->cancel();
 			wp_mkdir_p( $job['staging'] );
 			file_put_contents( trailingslashit( $job['staging'] ) . 'paste.txt', (string) $args['paste_text'] );
 			update_option( self::OPTION, $job, false );
@@ -81,20 +84,18 @@ class UC_Keywords_Runner {
 			return new WP_Error( 'uc_keywords_empty', __( 'No source given.', 'uc-keywords' ) );
 		}
 
-		if ( $this->crawl->is_url( $source ) ) {
-			if ( $job['site'] ) {
-				$urls = $this->crawl->discover_urls( $source, $job['max_pages'] );
-				if ( empty( $urls ) ) {
-					return new WP_Error( 'uc_keywords_crawl', __( 'No pages found for site crawl.', 'uc-keywords' ) );
-				}
-				$job['urls'] = $urls;
-			} else {
-				$job['urls'] = array( $source );
-			}
-		} else {
+		if ( ! $this->crawl->is_url( $source ) ) {
 			return new WP_Error( 'uc_keywords_source', __( 'Source must be an http(s) URL (or use paste text).', 'uc-keywords' ) );
 		}
 
+		if ( $job['site'] ) {
+			$job['phase']   = 'discover';
+			$job['discover'] = $this->crawl->initial_discover_state( $source, $job['max_pages'] );
+		} else {
+			$job['urls'] = array( $source );
+		}
+
+		$this->cancel();
 		wp_mkdir_p( $job['staging'] );
 		file_put_contents(
 			trailingslashit( $job['staging'] ) . 'counts.json',
@@ -102,12 +103,15 @@ class UC_Keywords_Runner {
 		);
 		update_option( self::OPTION, $job, false );
 
+		if ( 'discover' === $job['phase'] ) {
+			return array(
+				'message' => __( 'Looking for pages…', 'uc-keywords' ),
+				'percent' => 2,
+			);
+		}
+
 		return array(
-			'message' => sprintf(
-				/* translators: %d: URL count */
-				__( 'Discovered %d URL(s). Fetching…', 'uc-keywords' ),
-				count( $job['urls'] )
-			),
+			'message' => __( 'Fetching…', 'uc-keywords' ),
 			'percent' => 5,
 		);
 	}
@@ -119,6 +123,36 @@ class UC_Keywords_Runner {
 		$job = get_option( self::OPTION );
 		if ( ! is_array( $job ) ) {
 			return new WP_Error( 'uc_keywords_none', __( 'No active keyword run.', 'uc-keywords' ) );
+		}
+
+		if ( 'discover' === ( $job['phase'] ?? '' ) ) {
+			$state = $this->crawl->discover_step( is_array( $job['discover'] ?? null ) ? $job['discover'] : array() );
+			if ( empty( $state['done'] ) ) {
+				$job['discover'] = $state;
+				update_option( self::OPTION, $job, false );
+				$found = count( $state['found'] ?? array() );
+				$cap   = max( 1, (int) ( $state['max_pages'] ?? $job['max_pages'] ?? 1 ) );
+				return array(
+					'done'    => false,
+					'percent' => min( 8, 2 + (int) floor( ( $found / $cap ) * 6 ) ),
+					'message' => (string) ( $state['message'] ?? __( 'Looking for pages…', 'uc-keywords' ) ),
+				);
+			}
+
+			$urls = is_array( $state['found'] ?? null ) ? $state['found'] : array();
+			if ( ! $urls ) {
+				$this->cancel();
+				return new WP_Error( 'uc_keywords_crawl', __( 'No pages found for site crawl.', 'uc-keywords' ) );
+			}
+			$job['urls']  = $urls;
+			$job['phase'] = 'fetch';
+			unset( $job['discover'] );
+			update_option( self::OPTION, $job, false );
+			return array(
+				'done'    => false,
+				'percent' => 8,
+				'message' => (string) ( $state['message'] ?? '' ),
+			);
 		}
 
 		$urls  = $job['urls'] ?? array();
@@ -138,19 +172,28 @@ class UC_Keywords_Runner {
 			}
 		}
 
+		$links_path = trailingslashit( $job['staging'] ) . 'links.json';
+		$link_pages = array();
+		if ( is_readable( $links_path ) ) {
+			$decoded_links = json_decode( (string) file_get_contents( $links_path ), true );
+			if ( is_array( $decoded_links ) ) {
+				$link_pages = $decoded_links;
+			}
+		}
+		$host = (string) ( $job['host'] ?? '' );
+
 		$processed = 0;
 		while ( $index < count( $urls ) && $processed < self::PAGES_PER_STEP ) {
 			$url  = $urls[ $index ];
 			$text = '';
+			$html = '';
 			if ( '__paste__' === $url ) {
 				$text = (string) file_get_contents( trailingslashit( $job['staging'] ) . 'paste.txt' );
 			} else {
-				$result = $this->crawl->text_from_url( $url );
+				$result = $this->crawl->page_from_url( $url );
 				if ( ! is_wp_error( $result ) ) {
-					$text = $result;
-				}
-				if ( $index + 1 < count( $urls ) ) {
-					usleep( UC_Keywords_Crawl::CRAWL_DELAY_USEC );
+					$text = (string) ( $result['text'] ?? '' );
+					$html = (string) ( $result['html'] ?? '' );
 				}
 			}
 
@@ -178,6 +221,19 @@ class UC_Keywords_Runner {
 					trailingslashit( $job['staging'] ) . 'page-' . $job['pages_ok'] . '.txt',
 					$text
 				);
+
+				if ( '__paste__' !== $url && '' !== $html ) {
+					$page_url = $this->crawl->normalize_url( (string) $url );
+					if ( ! $page_url ) {
+						$page_url = (string) $url;
+					}
+					if ( '' === $host ) {
+						$parsed_host = wp_parse_url( $page_url, PHP_URL_HOST );
+						$host        = is_string( $parsed_host ) ? strtolower( $parsed_host ) : '';
+						$job['host'] = $host;
+					}
+					$link_pages[ $page_url ] = $this->crawl->links_from_html( $page_url, $html, $host );
+				}
 			}
 
 			++$index;
@@ -185,6 +241,7 @@ class UC_Keywords_Runner {
 		}
 
 		file_put_contents( $counts_path, wp_json_encode( $acc ) );
+		file_put_contents( $links_path, wp_json_encode( $link_pages ) );
 		$job['index'] = $index;
 		update_option( self::OPTION, $job, false );
 
@@ -235,7 +292,23 @@ class UC_Keywords_Runner {
 			'avg_significant_per_page' => round( ( (int) $job['significant_words'] ) / $pages, 2 ),
 		);
 
-		$md      = $this->analyzer->to_markdown( $counts, $metrics, (string) $job['source'] );
+		$backlink_pages = array();
+		$links_path     = trailingslashit( $job['staging'] ) . 'links.json';
+		if ( is_readable( $links_path ) ) {
+			$decoded_links = json_decode( (string) file_get_contents( $links_path ), true );
+			if ( is_array( $decoded_links ) && $decoded_links ) {
+				$inbound         = $this->crawl->inbound_metrics( $decoded_links );
+				$backlink_pages  = $inbound['by_page'];
+				$metrics['backlinks']              = (int) $inbound['backlinks'];
+				$metrics['pages_linked']           = (int) $inbound['pages_linked'];
+				$metrics['orphan_pages']           = (int) $inbound['orphan_pages'];
+				$metrics['avg_backlinks_per_page'] = (float) $inbound['avg_backlinks_per_page'];
+				$metrics['internal_links']         = (int) $inbound['internal_links'];
+				$metrics['external_links']         = (int) $inbound['external_links'];
+			}
+		}
+
+		$md      = $this->analyzer->to_markdown( $counts, $metrics, (string) $job['source'], $backlink_pages );
 		$stamp   = (string) $job['stamp'];
 		$md_name = 'uc-keywords-' . $stamp . '.md';
 		$md_path = trailingslashit( UC_Keywords_Storage::runs_dir() ) . $md_name;

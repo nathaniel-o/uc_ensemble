@@ -1,6 +1,6 @@
 <?php
 /**
- * Compare tab — pick two saved runs.
+ * Compare tab — pick two to five saved keyword runs.
  *
  * @package UC_Keywords
  */
@@ -9,46 +9,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$runs = UC_Keywords_Storage::list_runs();
-$runs = array_values(
-	array_filter(
-		$runs,
-		static function ( $run ) {
-			return ! str_ends_with( $run['name'], '-compare.md' );
-		}
-	)
-);
+$pick_runs = UC_Keywords_Storage::list_keyword_runs();
 ?>
 <div class="uc-keywords-panel">
-	<h2><?php esc_html_e( 'Compare two runs', 'uc-keywords' ); ?></h2>
-	<p><?php esc_html_e( 'Choose two keyword runs. Unique-A and Unique-B tables are shown side by side; the report is saved under Existing runs.', 'uc-keywords' ); ?></p>
+	<h2><?php esc_html_e( 'Compare runs', 'uc-keywords' ); ?></h2>
+	<p><?php esc_html_e( 'Choose two to five keyword runs. Unique keywords are grouped by run; shared keywords appear in two or more of the selected runs. The report is saved under Existing runs.', 'uc-keywords' ); ?></p>
 
-	<?php if ( count( $runs ) < 2 ) : ?>
-		<p><?php esc_html_e( 'Need at least two keyword runs (not compare reports) before comparing.', 'uc-keywords' ); ?></p>
+	<?php if ( count( $pick_runs ) < UC_Keywords_Compare::MIN_RUNS ) : ?>
+		<p><?php esc_html_e( 'Need at least two keyword runs before comparing.', 'uc-keywords' ); ?></p>
 	<?php else : ?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="uc-keywords-run-pick-form" data-min="<?php echo esc_attr( (string) UC_Keywords_Compare::MIN_RUNS ); ?>" data-max="<?php echo esc_attr( (string) UC_Keywords_Compare::MAX_RUNS ); ?>">
 			<?php wp_nonce_field( 'uc_keywords_compare' ); ?>
 			<input type="hidden" name="action" value="uc_keywords_compare" />
-			<div class="uc-keywords-compare-pick">
-				<p>
-					<label for="uc-keywords-run-a"><strong><?php esc_html_e( 'Run A', 'uc-keywords' ); ?></strong></label><br />
-					<select id="uc-keywords-run-a" name="run_a" required>
-						<?php foreach ( $runs as $run ) : ?>
-							<option value="<?php echo esc_attr( $run['name'] ); ?>"><?php echo esc_html( $run['title'] ); ?></option>
-						<?php endforeach; ?>
-					</select>
-				</p>
-				<p>
-					<label for="uc-keywords-run-b"><strong><?php esc_html_e( 'Run B', 'uc-keywords' ); ?></strong></label><br />
-					<select id="uc-keywords-run-b" name="run_b" required>
-						<?php foreach ( $runs as $i => $run ) : ?>
-							<option value="<?php echo esc_attr( $run['name'] ); ?>" <?php selected( $i, 1 ); ?>><?php echo esc_html( $run['title'] ); ?></option>
-						<?php endforeach; ?>
-					</select>
-				</p>
-			</div>
+			<?php
+			$pick_name = 'run_files[]';
+			include UC_KEYWORDS_PATH . 'admin/views/run-pick.php';
+			?>
 			<p>
-				<button type="submit" class="button button-primary"><?php esc_html_e( 'Compare &amp; view side-by-side', 'uc-keywords' ); ?></button>
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Compare &amp; view', 'uc-keywords' ); ?></button>
 			</p>
 		</form>
 	<?php endif; ?>

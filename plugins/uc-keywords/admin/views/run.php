@@ -15,7 +15,7 @@ $runs = UC_Keywords_Storage::list_runs();
 ?>
 <div class="uc-keywords-panel">
 	<h2><?php esc_html_e( 'New keyword run', 'uc-keywords' ); ?></h2>
-	<p><?php esc_html_e( 'Crawl a URL (or paste text), extract 1–3 word keywords, and save a Markdown table under uploads/uc-keywords/runs/.', 'uc-keywords' ); ?></p>
+	<p><?php esc_html_e( 'Crawl a URL (or paste text), extract 1–6 word keywords, and save a Markdown table under uploads/uc-keywords/runs/. URL runs also count backlinks: inbound links from other pages fetched in that run.', 'uc-keywords' ); ?></p>
 
 	<form id="uc-keywords-run-form">
 		<p>
@@ -42,6 +42,9 @@ $runs = UC_Keywords_Storage::list_runs();
 				<option value="1">1</option>
 				<option value="2">2</option>
 				<option value="3" selected>3</option>
+				<option value="4">4</option>
+				<option value="5">5</option>
+				<option value="6">6</option>
 			</select>
 		</p>
 		<p>
@@ -76,6 +79,7 @@ $runs = UC_Keywords_Storage::list_runs();
 					<th><?php esc_html_e( 'Name', 'uc-keywords' ); ?></th>
 					<th><?php esc_html_e( 'Source', 'uc-keywords' ); ?></th>
 					<th><?php esc_html_e( 'Pages', 'uc-keywords' ); ?></th>
+					<th><?php esc_html_e( 'Backlinks', 'uc-keywords' ); ?></th>
 					<th><?php esc_html_e( 'Significant', 'uc-keywords' ); ?></th>
 					<th><?php esc_html_e( 'Size', 'uc-keywords' ); ?></th>
 					<th><?php esc_html_e( 'Created', 'uc-keywords' ); ?></th>
@@ -88,6 +92,7 @@ $runs = UC_Keywords_Storage::list_runs();
 					$m      = $run['manifest'];
 					$source = isset( $m['source'] ) ? (string) $m['source'] : '—';
 					$pages  = isset( $m['metrics']['pages'] ) ? (string) (int) $m['metrics']['pages'] : '—';
+					$backs  = isset( $m['metrics']['backlinks'] ) ? (string) (int) $m['metrics']['backlinks'] : '—';
 					$sig    = isset( $m['metrics']['significant_words'] ) ? (string) (int) $m['metrics']['significant_words'] : '—';
 					$view   = admin_url( 'admin.php?page=uc-keywords&tab=runs&view=' . rawurlencode( $run['name'] ) );
 					?>
@@ -100,6 +105,7 @@ $runs = UC_Keywords_Storage::list_runs();
 						</td>
 						<td><?php echo esc_html( $source ); ?></td>
 						<td><?php echo esc_html( $pages ); ?></td>
+						<td><?php echo esc_html( $backs ); ?></td>
 						<td><?php echo esc_html( $sig ); ?></td>
 						<td><?php echo esc_html( UC_Keywords_Storage::format_bytes( $run['size'] ) ); ?></td>
 						<td><?php echo esc_html( gmdate( 'Y-m-d H:i:s', $run['mtime'] ) . ' UTC' ); ?></td>

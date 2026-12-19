@@ -25,6 +25,12 @@ class UC_Keywords_Admin {
 		add_action( 'admin_post_uc_keywords_delete', array( $this, 'handle_delete' ) );
 		add_action( 'admin_post_uc_keywords_rename', array( $this, 'handle_rename' ) );
 		add_action( 'admin_post_uc_keywords_compare', array( $this, 'handle_compare' ) );
+		add_action( 'admin_post_uc_keywords_canvas_upload', array( $this, 'handle_canvas_upload' ) );
+		add_action( 'admin_post_uc_keywords_canvas_download', array( $this, 'handle_canvas_download' ) );
+		add_action( 'admin_post_uc_keywords_canvas_delete', array( $this, 'handle_canvas_delete' ) );
+		add_action( 'admin_post_uc_keywords_canvas_from_runs', array( $this, 'handle_canvas_from_runs' ) );
+
+		add_filter( 'script_loader_tag', array( $this, 'module_script' ), 10, 2 );
 	}
 
 	public function menu(): void {
@@ -86,9 +92,34 @@ class UC_Keywords_Admin {
 					'start'   => __( 'Starting run…', 'uc-keywords' ),
 					'done'    => __( 'Run complete.', 'uc-keywords' ),
 					'cancel'  => __( 'Run cancelled.', 'uc-keywords' ),
+					'timeout' => __( 'The server took too long to answer. Try again, or crawl fewer pages.', 'uc-keywords' ),
 				),
 			)
 		);
+
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'runs'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( 'canvas' === $tab && UC_Keywords_Storage::user_canvas( get_current_user_id() ) ) {
+			wp_enqueue_script(
+				'uc-keywords-canvas',
+				UC_KEYWORDS_URL . 'assets/canvas.js',
+				array(),
+				UC_KEYWORDS_VERSION . '.' . filemtime( UC_KEYWORDS_PATH . 'assets/canvas.js' ),
+				true
+			);
+		}
+	}
+
+	/**
+	 * The canvas boot script imports the vendored viewer as an ES module.
+	 *
+	 * @param string $tag    Script tag.
+	 * @param string $handle Handle.
+	 */
+	public function module_script( string $tag, string $handle ): string {
+		if ( 'uc-keywords-canvas' !== $handle || str_contains( $tag, 'type=' ) ) {
+			return $tag;
+		}
+		return str_replace( '<script ', '<script type="module" ', $tag );
 	}
 
 	public function render_page(): void {
@@ -99,7 +130,7 @@ class UC_Keywords_Admin {
 		UC_Keywords_Storage::ensure_dirs();
 
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'runs'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $tab, array( 'runs', 'compare' ), true ) ) {
+		if ( ! in_array( $tab, array( 'runs', 'compare', 'canvas' ), true ) ) {
 			$tab = 'runs';
 		}
 
@@ -116,6 +147,8 @@ class UC_Keywords_Admin {
 			$this->render_view( $view );
 		} elseif ( 'compare' === $tab ) {
 			include UC_KEYWORDS_PATH . 'admin/views/compare.php';
+		} elseif ( 'canvas' === $tab ) {
+			include UC_KEYWORDS_PATH . 'admin/views/canvas.php';
 		} else {
 			include UC_KEYWORDS_PATH . 'admin/views/run.php';
 		}
@@ -127,6 +160,7 @@ class UC_Keywords_Admin {
 		$tabs = array(
 			'runs'    => __( 'Runs', 'uc-keywords' ),
 			'compare' => __( 'Compare', 'uc-keywords' ),
+			'canvas'  => __( 'Canvas', 'uc-keywords' ),
 		);
 		echo '<h2 class="nav-tab-wrapper">';
 		foreach ( $tabs as $slug => $label ) {
@@ -143,15 +177,22 @@ class UC_Keywords_Admin {
 		}
 		$code = sanitize_key( wp_unslash( $_GET['uc_keywords_notice'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$map  = array(
-			'deleted'  => __( 'Run deleted.', 'uc-keywords' ),
-			'renamed'  => __( 'Run renamed.', 'uc-keywords' ),
-			'compared' => __( 'Compare report saved to runs.', 'uc-keywords' ),
-			'error'    => __( 'Something went wrong.', 'uc-keywords' ),
+			'deleted'        => __( 'Run deleted.', 'uc-keywords' ),
+			'renamed'        => __( 'Run renamed.', 'uc-keywords' ),
+			'compared'       => __( 'Compare report saved to runs.', 'uc-keywords' ),
+			'compare_count'  => __( 'Choose two to five keyword runs.', 'uc-keywords' ),
+			'uploaded'       => __( 'Canvas saved.', 'uc-keywords' ),
+			'canvas_deleted' => __( 'Canvas deleted.', 'uc-keywords' ),
+			'canvas_invalid' => __( 'That file is not a JSON Canvas (.canvas with a nodes array).', 'uc-keywords' ),
+			'canvas_generated' => __( 'Canvas generated from the selected runs.', 'uc-keywords' ),
+			'canvas_runs'    => __( 'Choose at least one run to import.', 'uc-keywords' ),
+			'canvas_limit'   => __( 'Canvas import supports up to five keyword runs.', 'uc-keywords' ),
+			'error'          => __( 'Something went wrong.', 'uc-keywords' ),
 		);
 		if ( ! isset( $map[ $code ] ) ) {
 			return;
 		}
-		$class = ( 'error' === $code ) ? 'notice-error' : 'notice-success';
+		$class = in_array( $code, array( 'error', 'canvas_invalid', 'canvas_runs', 'canvas_limit', 'compare_count' ), true ) ? 'notice-error' : 'notice-success';
 		echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible"><p>' . esc_html( $map[ $code ] ) . '</p></div>';
 	}
 
@@ -276,61 +317,289 @@ class UC_Keywords_Admin {
 		}
 		check_admin_referer( 'uc_keywords_compare' );
 
-		$file_a = isset( $_POST['run_a'] ) ? sanitize_text_field( wp_unslash( $_POST['run_a'] ) ) : '';
-		$file_b = isset( $_POST['run_b'] ) ? sanitize_text_field( wp_unslash( $_POST['run_b'] ) ) : '';
-		$path_a = UC_Keywords_Storage::run_path( $file_a );
-		$path_b = UC_Keywords_Storage::run_path( $file_b );
-		if ( ! $path_a || ! $path_b ) {
-			wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=compare&uc_keywords_notice=error' ) );
+		$runs = $this->posted_runs( false );
+		if ( is_wp_error( $runs ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=compare&uc_keywords_notice=compare_count' ) );
 			exit;
 		}
 
-		$compare = new UC_Keywords_Compare();
-		$a       = $compare->parse_table( (string) file_get_contents( $path_a ) );
-		$b       = $compare->parse_table( (string) file_get_contents( $path_b ) );
-		if ( is_wp_error( $a ) || is_wp_error( $b ) ) {
-			wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=compare&uc_keywords_notice=error' ) );
+		$saved = ( new UC_Keywords_Compare() )->save_runs( $runs );
+		if ( is_wp_error( $saved ) ) {
+			$notice = ( 'uc_keywords_compare_count' === $saved->get_error_code() ) ? 'compare_count' : 'error';
+			wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=compare&uc_keywords_notice=' . $notice ) );
 			exit;
 		}
-
-		$label_a = UC_Keywords_Storage::run_title( $file_a );
-		$label_b = UC_Keywords_Storage::run_title( $file_b );
-		$report  = $compare->report( $a, $b, $label_a, $label_b );
-		$stamp   = gmdate( 'Ymd-His' );
-		$name    = 'uc-keywords-' . $stamp . '-compare.md';
-		$title   = sprintf(
-			/* translators: 1: run A title, 2: run B title */
-			__( 'Compare: %1$s vs %2$s', 'uc-keywords' ),
-			$label_a,
-			$label_b
-		);
-		UC_Keywords_Storage::ensure_dirs();
-		file_put_contents( trailingslashit( UC_Keywords_Storage::runs_dir() ) . $name, $report );
-		file_put_contents(
-			trailingslashit( UC_Keywords_Storage::runs_dir() ) . 'uc-keywords-' . $stamp . '-compare.json',
-			wp_json_encode(
-				array(
-					'plugin'  => 'uc-keywords',
-					'type'    => 'compare',
-					'file'    => $name,
-					'title'   => $title,
-					'source'  => $label_a . ' vs ' . $label_b,
-					'created' => gmdate( 'c' ),
-					'metrics' => array(
-						'unique_a' => count( array_diff( array_keys( $a ), array_keys( $b ) ) ),
-						'unique_b' => count( array_diff( array_keys( $b ), array_keys( $a ) ) ),
-						'shared'   => count( array_intersect( array_keys( $a ), array_keys( $b ) ) ),
-					),
-				),
-				JSON_PRETTY_PRINT
-			)
-		);
 
 		wp_safe_redirect(
 			admin_url(
-				'admin.php?page=' . self::SLUG . '&tab=runs&view=' . rawurlencode( $name ) . '&uc_keywords_notice=compared'
+				'admin.php?page=' . self::SLUG . '&tab=runs&view=' . rawurlencode( $saved['name'] ) . '&uc_keywords_notice=compared'
 			)
 		);
 		exit;
+	}
+
+	public function handle_canvas_upload(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'uc-keywords' ) );
+		}
+		check_admin_referer( 'uc_keywords_canvas_upload' );
+
+		$redirect = admin_url( 'admin.php?page=' . self::SLUG . '&tab=canvas' );
+		$file     = isset( $_FILES['canvas_file'] ) ? $_FILES['canvas_file'] : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( ! is_array( $file ) || empty( $file['tmp_name'] ) || ! isset( $file['error'] ) || UPLOAD_ERR_OK !== (int) $file['error'] ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+		if ( ! is_uploaded_file( $file['tmp_name'] ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+
+		$size = isset( $file['size'] ) ? (int) $file['size'] : 0;
+		if ( $size < 1 || $size > 2 * MB_IN_BYTES ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+
+		$name = isset( $file['name'] ) ? sanitize_file_name( wp_unslash( $file['name'] ) ) : '';
+		if ( ! preg_match( '/\.canvas$/i', $name ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+
+		$raw = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( ! is_string( $raw ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+		$data = json_decode( $raw, true );
+		if (
+			! is_array( $data )
+			|| ! isset( $data['nodes'] )
+			|| ! is_array( $data['nodes'] )
+			|| ( isset( $data['edges'] ) && ! is_array( $data['edges'] ) )
+		) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+
+		$result = UC_Keywords_Storage::save_user_canvas( get_current_user_id(), $name, $raw );
+		if ( is_wp_error( $result ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_invalid', $redirect ) );
+			exit;
+		}
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'uc_keywords_notice' => 'uploaded',
+					'canvas'             => $result,
+				),
+				$redirect
+			)
+		);
+		exit;
+	}
+
+	public function handle_canvas_download(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'uc-keywords' ) );
+		}
+		check_admin_referer( 'uc_keywords_canvas_download' );
+
+		$name   = isset( $_GET['canvas'] ) ? basename( sanitize_file_name( wp_unslash( $_GET['canvas'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$canvas = UC_Keywords_Storage::user_canvas( get_current_user_id(), $name );
+		if ( ! $canvas || ! is_readable( $canvas['path'] ) ) {
+			wp_die( esc_html__( 'No canvas stored for this user.', 'uc-keywords' ) );
+		}
+
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $canvas['name'] . '"' );
+		header( 'Content-Length: ' . (string) $canvas['size'] );
+		header( 'X-Content-Type-Options: nosniff' );
+		readfile( $canvas['path'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile
+		exit;
+	}
+
+	public function handle_canvas_delete(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'uc-keywords' ) );
+		}
+		check_admin_referer( 'uc_keywords_canvas_delete' );
+
+		$name   = isset( $_POST['canvas'] ) ? basename( sanitize_file_name( wp_unslash( $_POST['canvas'] ) ) ) : '';
+		$result = UC_Keywords_Storage::delete_user_canvas( get_current_user_id(), $name );
+		$notice = is_wp_error( $result ) ? 'error' : 'canvas_deleted';
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&tab=canvas&uc_keywords_notice=' . $notice ) );
+		exit;
+	}
+
+	public function handle_canvas_from_runs(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'uc-keywords' ) );
+		}
+		check_admin_referer( 'uc_keywords_canvas_from_runs' );
+
+		$redirect = admin_url( 'admin.php?page=' . self::SLUG . '&tab=canvas' );
+		$picked   = $this->posted_runs( true );
+		if ( is_wp_error( $picked ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'canvas_runs', $redirect ) );
+			exit;
+		}
+
+		$resolved = $this->canvas_keyword_runs( $picked );
+		if ( is_wp_error( $resolved ) ) {
+			$notice = ( 'uc_keywords_canvas_limit' === $resolved->get_error_code() ) ? 'canvas_limit' : 'canvas_runs';
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', $notice, $redirect ) );
+			exit;
+		}
+
+		$compare_payload = null;
+		if ( count( $resolved ) >= UC_Keywords_Compare::MIN_RUNS ) {
+			$saved = $this->compare_for_canvas( $picked, $resolved );
+			if ( is_wp_error( $saved ) ) {
+				wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'error', $redirect ) );
+				exit;
+			}
+			$compare_payload = array(
+				'sets'     => $saved['sets'],
+				'analysis' => $saved['analysis'],
+			);
+		}
+
+		$builder = new UC_Keywords_Canvas();
+		$canvas  = $builder->from_runs( $resolved, $compare_payload );
+		if ( is_wp_error( $canvas ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'error', $redirect ) );
+			exit;
+		}
+
+		$result = UC_Keywords_Storage::save_user_canvas(
+			get_current_user_id(),
+			$builder->filename( $resolved ),
+			$builder->encode( $canvas )
+		);
+		if ( is_wp_error( $result ) ) {
+			wp_safe_redirect( add_query_arg( 'uc_keywords_notice', 'error', $redirect ) );
+			exit;
+		}
+
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'uc_keywords_notice' => 'canvas_generated',
+					'canvas'             => $result,
+				),
+				$redirect
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * @return string[]
+	 */
+	private function posted_run_files(): array {
+		$picked = isset( $_POST['run_files'] ) ? (array) wp_unslash( $_POST['run_files'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$wanted = array();
+		foreach ( $picked as $file ) {
+			$wanted[] = sanitize_text_field( (string) $file );
+		}
+		return array_values( array_unique( array_filter( $wanted ) ) );
+	}
+
+	/**
+	 * @param bool $allow_compare Whether compare reports may be selected.
+	 * @return array<int, array<string, mixed>>|WP_Error
+	 */
+	private function posted_runs( bool $allow_compare ) {
+		$wanted = $this->posted_run_files();
+		if ( ! $wanted ) {
+			return new WP_Error( 'uc_keywords_runs', __( 'Choose at least one run.', 'uc-keywords' ) );
+		}
+		$by_name = UC_Keywords_Storage::runs_by_name();
+		$runs    = array();
+		foreach ( $wanted as $name ) {
+			if ( empty( $by_name[ $name ] ) ) {
+				return new WP_Error( 'uc_keywords_runs', __( 'Run not found.', 'uc-keywords' ) );
+			}
+			if ( ! $allow_compare && UC_Keywords_Storage::is_compare( $name ) ) {
+				return new WP_Error( 'uc_keywords_runs', __( 'Compare uses keyword runs.', 'uc-keywords' ) );
+			}
+			$runs[] = $by_name[ $name ];
+		}
+		return $runs;
+	}
+
+	/**
+	 * Expand selected compare reports to their source keyword runs.
+	 *
+	 * @param array<int, array<string, mixed>> $picked Selected runs.
+	 * @return array<int, array<string, mixed>>|WP_Error
+	 */
+	private function canvas_keyword_runs( array $picked ) {
+		$by_name = UC_Keywords_Storage::runs_by_name();
+		$files   = array();
+		foreach ( $picked as $run ) {
+			if ( UC_Keywords_Storage::is_compare( $run['name'] ) ) {
+				foreach ( UC_Keywords_Storage::compare_source_files( $run ) as $file ) {
+					$files[] = $file;
+				}
+				continue;
+			}
+			$files[] = $run['name'];
+		}
+		$files = array_values( array_unique( $files ) );
+		if ( ! $files ) {
+			return new WP_Error( 'uc_keywords_canvas_runs', __( 'Choose at least one run to import.', 'uc-keywords' ) );
+		}
+		if ( count( $files ) > UC_Keywords_Compare::MAX_RUNS ) {
+			return new WP_Error( 'uc_keywords_canvas_limit', __( 'Canvas import supports up to five keyword runs.', 'uc-keywords' ) );
+		}
+
+		$runs = array();
+		foreach ( $files as $file ) {
+			if ( empty( $by_name[ $file ] ) || UC_Keywords_Storage::is_compare( $file ) ) {
+				return new WP_Error( 'uc_keywords_canvas_runs', __( 'A compare report is missing its source keyword runs.', 'uc-keywords' ) );
+			}
+			$runs[] = $by_name[ $file ];
+		}
+		return $runs;
+	}
+
+	/**
+	 * Reuse a selected compare when it already covers these keyword runs;
+	 * otherwise write a new compare report first.
+	 *
+	 * @param array<int, array<string, mixed>> $picked   Selected runs.
+	 * @param array<int, array<string, mixed>> $resolved Keyword runs.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private function compare_for_canvas( array $picked, array $resolved ) {
+		$want = array();
+		foreach ( $resolved as $run ) {
+			$want[] = $run['name'];
+		}
+		sort( $want );
+
+		$compare = new UC_Keywords_Compare();
+		foreach ( $picked as $run ) {
+			if ( ! UC_Keywords_Storage::is_compare( $run['name'] ) ) {
+				continue;
+			}
+			$have = UC_Keywords_Storage::compare_source_files( $run );
+			sort( $have );
+			if ( $have === $want ) {
+				$sets = $compare->sets_from_runs( $resolved );
+				if ( is_wp_error( $sets ) ) {
+					return $sets;
+				}
+				return array(
+					'sets'     => $sets,
+					'analysis' => $compare->analyze( $sets ),
+				);
+			}
+		}
+
+		return $compare->save_runs( $resolved );
 	}
 }

@@ -103,7 +103,7 @@ class UC_Keywords_Analyzer {
 	public function keyword_counts( string $text, bool $keep_stops, int $top, int $ngram_max ): array {
 		$tokens = $this->tokenize( $text );
 		$counts = array();
-		$max_n  = max( 1, min( 3, $ngram_max ) );
+		$max_n  = max( 1, min( 6, $ngram_max ) );
 		for ( $n = 1; $n <= $max_n; $n++ ) {
 			foreach ( $this->ngrams( $tokens, $n ) as $phrase ) {
 				if ( ! $this->is_significant_phrase( $phrase, $keep_stops ) ) {
@@ -171,10 +171,11 @@ class UC_Keywords_Analyzer {
 	}
 
 	/**
-	 * @param array<string,int> $counts  Counts.
-	 * @param array             $metrics Metrics.
+	 * @param array<string,int> $counts         Counts.
+	 * @param array             $metrics        Metrics.
+	 * @param array<string,int> $backlink_pages Page URL => inbound count from other crawled pages.
 	 */
-	public function to_markdown( array $counts, array $metrics, string $source ): string {
+	public function to_markdown( array $counts, array $metrics, string $source, array $backlink_pages = array() ): string {
 		$lines = array(
 			'# Keywords: ' . $source,
 			'',
@@ -186,11 +187,37 @@ class UC_Keywords_Analyzer {
 			'- **Significant words:** ' . (int) ( $metrics['significant_words'] ?? 0 ),
 			'- **Unique keywords:** ' . (int) ( $metrics['unique_keywords'] ?? 0 ),
 			'- **Avg significant words / page:** ' . ( $metrics['avg_significant_per_page'] ?? 0 ),
-			'',
-			'## Keywords',
-			'',
-			'| Keyword | Count |',
-			'| --- | ---: |',
+		);
+		if ( isset( $metrics['backlinks'] ) ) {
+			$lines[] = '- **Backlinks:** ' . (int) $metrics['backlinks'];
+			$lines[] = '- **Pages with inbound links:** ' . (int) ( $metrics['pages_linked'] ?? 0 );
+			$lines[] = '- **Orphan pages:** ' . (int) ( $metrics['orphan_pages'] ?? 0 );
+			$lines[] = '- **Avg backlinks / page:** ' . ( $metrics['avg_backlinks_per_page'] ?? 0 );
+			$lines[] = '- **Internal links found:** ' . (int) ( $metrics['internal_links'] ?? 0 );
+			$lines[] = '- **External links found:** ' . (int) ( $metrics['external_links'] ?? 0 );
+		}
+		$lines[] = '';
+		if ( $backlink_pages ) {
+			$lines[] = '## Backlinks';
+			$lines[] = '';
+			$lines[] = 'Inbound links from other pages fetched in this run.';
+			$lines[] = '';
+			$lines[] = '| Page | Inbound |';
+			$lines[] = '| --- | ---: |';
+			foreach ( $backlink_pages as $page => $n ) {
+				$escaped = str_replace( '|', '\\|', (string) $page );
+				$lines[] = '| ' . $escaped . ' | ' . (int) $n . ' |';
+			}
+			$lines[] = '';
+		}
+		$lines = array_merge(
+			$lines,
+			array(
+				'## Keywords',
+				'',
+				'| Keyword | Count |',
+				'| --- | ---: |',
+			)
 		);
 		foreach ( $counts as $word => $n ) {
 			$escaped = str_replace( '|', '\\|', (string) $word );

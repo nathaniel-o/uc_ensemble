@@ -14,21 +14,42 @@
 				body.append(key, extra[key]);
 			});
 		}
+		var controller = new AbortController();
+		var timer = window.setTimeout(function () {
+			controller.abort();
+		}, 40000);
 		return fetch(ucKeywords.ajaxUrl, {
 			method: 'POST',
 			credentials: 'same-origin',
 			body: body,
-		}).then(function (res) {
-			return res.json().then(function (data) {
-				if (!res.ok || !data || !data.success) {
-					var msg =
-						(data && data.data && data.data.message) ||
-						ucKeywords.i18n.error;
-					throw new Error(msg);
+			signal: controller.signal,
+		})
+			.then(function (res) {
+				return res.text().then(function (text) {
+					var data = null;
+					try {
+						data = text ? JSON.parse(text) : null;
+					} catch (e) {
+						data = null;
+					}
+					if (!res.ok || !data || !data.success) {
+						var msg =
+							(data && data.data && data.data.message) ||
+							ucKeywords.i18n.error;
+						throw new Error(msg);
+					}
+					return data.data;
+				});
+			})
+			.catch(function (err) {
+				if (err && err.name === 'AbortError') {
+					throw new Error(ucKeywords.i18n.timeout);
 				}
-				return data.data;
+				throw err;
+			})
+			.finally(function () {
+				window.clearTimeout(timer);
 			});
-		});
 	}
 
 	(function initMarkdown() {
@@ -38,6 +59,25 @@
 			return;
 		}
 		out.innerHTML = marked.parse(src.value);
+	})();
+
+	(function initRunPick() {
+		document.querySelectorAll('.uc-keywords-run-pick-form').forEach(function (form) {
+			form.addEventListener('submit', function (event) {
+				var boxes = form.querySelectorAll('input[type="checkbox"][name="run_files[]"]');
+				var n = 0;
+				boxes.forEach(function (box) {
+					if (box.checked) {
+						n += 1;
+					}
+				});
+				var min = parseInt(form.getAttribute('data-min') || '1', 10);
+				var max = parseInt(form.getAttribute('data-max') || '0', 10);
+				if (n < min || (max > 0 && n > max)) {
+					event.preventDefault();
+				}
+			});
+		});
 	})();
 
 	(function initRun() {
