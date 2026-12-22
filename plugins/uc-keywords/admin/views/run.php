@@ -37,15 +37,17 @@ $runs = UC_Keywords_Storage::list_runs();
 			<input type="number" id="uc-keywords-top" name="top" min="0" value="100" />
 		</p>
 		<p>
-			<label for="uc-keywords-ngram"><?php esc_html_e( 'Max n-gram size', 'uc-keywords' ); ?></label>
+			<label for="uc-keywords-ngram"><?php esc_html_e( 'How many keywords in a keyphrase?', 'uc-keywords' ); ?></label>
 			<select id="uc-keywords-ngram" name="ngram_max">
-				<option value="1">1</option>
-				<option value="2">2</option>
-				<option value="3" selected>3</option>
-				<option value="4">4</option>
-				<option value="5">5</option>
-				<option value="6">6</option>
+				<option value="1"><?php esc_html_e( '1 — single words', 'uc-keywords' ); ?></option>
+				<option value="2"><?php esc_html_e( '2 — up to 2-word phrases', 'uc-keywords' ); ?></option>
+				<option value="3" selected><?php esc_html_e( '3 — up to 3-word phrases', 'uc-keywords' ); ?></option>
+				<option value="4"><?php esc_html_e( '4 — up to 4-word phrases', 'uc-keywords' ); ?></option>
+				<option value="5"><?php esc_html_e( '5 — up to 5-word phrases', 'uc-keywords' ); ?></option>
+				<option value="6"><?php esc_html_e( '6 — up to 6-word phrases', 'uc-keywords' ); ?></option>
 			</select>
+			<br />
+			<span class="description"><?php esc_html_e( 'This is the n-gram size. The run counts every consecutive word group up to this length. A setting of 3 counts one-word, two-word, and three-word phrases.', 'uc-keywords' ); ?></span>
 		</p>
 		<p>
 			<label>

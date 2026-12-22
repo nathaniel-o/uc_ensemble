@@ -20,6 +20,9 @@ class UC_Keywords_Admin {
 		add_action( 'wp_ajax_uc_keywords_run_start', array( $this, 'ajax_run_start' ) );
 		add_action( 'wp_ajax_uc_keywords_run_step', array( $this, 'ajax_run_step' ) );
 		add_action( 'wp_ajax_uc_keywords_run_cancel', array( $this, 'ajax_run_cancel' ) );
+		add_action( 'wp_ajax_uc_keywords_spell_start', array( $this, 'ajax_spell_start' ) );
+		add_action( 'wp_ajax_uc_keywords_spell_step', array( $this, 'ajax_spell_step' ) );
+		add_action( 'wp_ajax_uc_keywords_spell_cancel', array( $this, 'ajax_spell_cancel' ) );
 
 		add_action( 'admin_post_uc_keywords_download', array( $this, 'handle_download' ) );
 		add_action( 'admin_post_uc_keywords_delete', array( $this, 'handle_delete' ) );
@@ -93,6 +96,9 @@ class UC_Keywords_Admin {
 					'done'    => __( 'Run complete.', 'uc-keywords' ),
 					'cancel'  => __( 'Run cancelled.', 'uc-keywords' ),
 					'timeout' => __( 'The server took too long to answer. Try again, or crawl fewer pages.', 'uc-keywords' ),
+					'spellStart' => __( 'Starting spellcheck…', 'uc-keywords' ),
+					'spellDone'  => __( 'Spellcheck complete.', 'uc-keywords' ),
+					'spellCancel'=> __( 'Spellcheck cancelled.', 'uc-keywords' ),
 				),
 			)
 		);
@@ -130,7 +136,7 @@ class UC_Keywords_Admin {
 		UC_Keywords_Storage::ensure_dirs();
 
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'runs'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $tab, array( 'runs', 'compare', 'canvas' ), true ) ) {
+		if ( ! in_array( $tab, array( 'runs', 'compare', 'canvas', 'spellcheck' ), true ) ) {
 			$tab = 'runs';
 		}
 
@@ -138,6 +144,7 @@ class UC_Keywords_Admin {
 
 		echo '<div class="wrap uc-keywords-wrap">';
 		echo '<h1>' . esc_html__( 'UC Keywords', 'uc-keywords' ) . '</h1>';
+		echo '<p class="uc-keywords-ga"><a href="' . esc_url( UC_KEYWORDS_GA_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Google Analytics', 'uc-keywords' ) . '</a></p>';
 		echo '<p class="description">' . esc_html__( 'In-browser n-gram keyword runs with metrics and compare. Runs are stored like migrate archives.', 'uc-keywords' ) . '</p>';
 
 		$this->notice();
@@ -149,6 +156,8 @@ class UC_Keywords_Admin {
 			include UC_KEYWORDS_PATH . 'admin/views/compare.php';
 		} elseif ( 'canvas' === $tab ) {
 			include UC_KEYWORDS_PATH . 'admin/views/canvas.php';
+		} elseif ( 'spellcheck' === $tab ) {
+			include UC_KEYWORDS_PATH . 'admin/views/spellcheck.php';
 		} else {
 			include UC_KEYWORDS_PATH . 'admin/views/run.php';
 		}
@@ -158,9 +167,10 @@ class UC_Keywords_Admin {
 
 	private function tabs( string $current ): void {
 		$tabs = array(
-			'runs'    => __( 'Runs', 'uc-keywords' ),
-			'compare' => __( 'Compare', 'uc-keywords' ),
-			'canvas'  => __( 'Canvas', 'uc-keywords' ),
+			'runs'       => __( 'Runs', 'uc-keywords' ),
+			'compare'    => __( 'Compare', 'uc-keywords' ),
+			'canvas'     => __( 'Canvas', 'uc-keywords' ),
+			'spellcheck' => __( 'Spellcheck', 'uc-keywords' ),
 		);
 		echo '<h2 class="nav-tab-wrapper">';
 		foreach ( $tabs as $slug => $label ) {
@@ -253,6 +263,34 @@ class UC_Keywords_Admin {
 		$this->ajax_guard();
 		$runner = new UC_Keywords_Runner();
 		$runner->cancel();
+		wp_send_json_success( array( 'message' => __( 'Cancelled.', 'uc-keywords' ) ) );
+	}
+
+	public function ajax_spell_start(): void {
+		$this->ajax_guard();
+		$spell  = new UC_Keywords_Spellcheck();
+		$ignore = isset( $_POST['ignore'] ) ? wp_unslash( $_POST['ignore'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$result = $spell->start( is_string( $ignore ) ? $ignore : '' );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	public function ajax_spell_step(): void {
+		$this->ajax_guard();
+		$spell  = new UC_Keywords_Spellcheck();
+		$result = $spell->step();
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	public function ajax_spell_cancel(): void {
+		$this->ajax_guard();
+		$spell = new UC_Keywords_Spellcheck();
+		$spell->cancel();
 		wp_send_json_success( array( 'message' => __( 'Cancelled.', 'uc-keywords' ) ) );
 	}
 

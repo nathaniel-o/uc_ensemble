@@ -30,6 +30,10 @@ class UC_Keywords_Storage {
 		return trailingslashit( self::root() ) . 'canvases';
 	}
 
+	public static function spellcheck_dir(): string {
+		return trailingslashit( self::root() ) . 'spellcheck';
+	}
+
 	/**
 	 * One directory per WordPress user. The canvas file is not web-readable.
 	 */
@@ -38,7 +42,7 @@ class UC_Keywords_Storage {
 	}
 
 	public static function ensure_dirs(): void {
-		foreach ( array( self::root(), self::runs_dir(), self::staging_dir(), self::canvases_dir() ) as $dir ) {
+		foreach ( array( self::root(), self::runs_dir(), self::staging_dir(), self::canvases_dir(), self::spellcheck_dir() ) as $dir ) {
 			if ( ! is_dir( $dir ) ) {
 				wp_mkdir_p( $dir );
 			}

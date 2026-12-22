@@ -1,3 +1,22 @@
+.uc-keywords-ga {
+	margin: 0.35rem 0 0.5rem;
+}
+
+.uc-keywords-ga a {
+	font-weight: 600;
+}
+
+.uc-keywords-spell-pages {
+	margin: 0;
+	padding-left: 1.1rem;
+}
+
+.uc-keywords-spell-table td:nth-child(2),
+.uc-keywords-spell-table th:nth-child(2) {
+	text-align: right;
+	width: 5rem;
+}
+
 .uc-keywords-wrap .uc-keywords-panel {
 	background: #fff;
 	border: 1px solid #c3c4c7;

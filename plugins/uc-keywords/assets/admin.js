@@ -163,4 +163,78 @@
 				});
 		});
 	})();
+
+	(function initSpellcheck() {
+		var form = document.getElementById('uc-keywords-spell-form');
+		if (!form) {
+			return;
+		}
+
+		var submitBtn = document.getElementById('uc-keywords-spell-submit');
+		var cancelBtn = document.getElementById('uc-keywords-spell-cancel');
+		var progress = document.getElementById('uc-keywords-spell-progress');
+		var bar = document.getElementById('uc-keywords-spell-bar');
+		var status = document.getElementById('uc-keywords-spell-status');
+		var cancelled = false;
+
+		function setProgress(pct, message) {
+			progress.hidden = false;
+			bar.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+			status.textContent = message || '';
+		}
+
+		function stepLoop() {
+			if (cancelled) {
+				return Promise.resolve();
+			}
+			return postForm('uc_keywords_spell_step', {}).then(function (data) {
+				setProgress(data.percent || 0, data.message || '');
+				if (data.done) {
+					submitBtn.disabled = false;
+					cancelBtn.hidden = true;
+					setProgress(100, data.message || ucKeywords.i18n.spellDone);
+					window.setTimeout(function () {
+						window.location.reload();
+					}, 800);
+					return;
+				}
+				return stepLoop();
+			});
+		}
+
+		form.addEventListener('submit', function (event) {
+			event.preventDefault();
+			cancelled = false;
+			submitBtn.disabled = true;
+			cancelBtn.hidden = false;
+			setProgress(1, ucKeywords.i18n.spellStart);
+
+			postForm('uc_keywords_spell_start', {
+				ignore: (document.getElementById('uc-keywords-spell-ignore') || {}).value || '',
+			})
+				.then(function (data) {
+					setProgress(data.percent || 5, data.message || '');
+					return stepLoop();
+				})
+				.catch(function (err) {
+					submitBtn.disabled = false;
+					cancelBtn.hidden = true;
+					setProgress(0, err.message || ucKeywords.i18n.error);
+				});
+		});
+
+		cancelBtn.addEventListener('click', function () {
+			cancelled = true;
+			postForm('uc_keywords_spell_cancel', {})
+				.then(function () {
+					submitBtn.disabled = false;
+					cancelBtn.hidden = true;
+					setProgress(0, ucKeywords.i18n.spellCancel);
+				})
+				.catch(function () {
+					submitBtn.disabled = false;
+					cancelBtn.hidden = true;
+				});
+		});
+	})();
 })();
