@@ -392,6 +392,43 @@ function uc_enqueue_script(){
 	}
 }
 
+/**
+ * Google tag snippet. Printed immediately after the opening <head> tag.
+ */
+function uc_google_tag_snippet() {
+	return <<<'HTML'
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-NLHBPN4C"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+HTML;
+}
+
+function uc_google_tag_start_buffer() {
+	if ( is_admin() ) {
+		return;
+	}
+	ob_start( 'uc_google_tag_inject' );
+}
+add_action( 'template_redirect', 'uc_google_tag_start_buffer', 0 );
+add_action( 'login_init', 'uc_google_tag_start_buffer' );
+
+function uc_google_tag_inject( $html ) {
+	if ( ! is_string( $html ) || $html === '' ) {
+		return $html;
+	}
+	if ( strpos( $html, 'GTM-NLHBPN4C' ) !== false ) {
+		return $html;
+	}
+	if ( ! preg_match( '/<head\b[^>]*>/i', $html ) ) {
+		return $html;
+	}
+
+	return preg_replace( '/<head\b[^>]*>/i', '$0' . "\n" . uc_google_tag_snippet(), $html, 1 );
+}
+
 // ===== INIT HOOKS - AJAX HANDLER =====
 // NOTE: AJAX handler has been relocated to drinks-search module
 // The module automatically registers the 'modal_search' AJAX action
