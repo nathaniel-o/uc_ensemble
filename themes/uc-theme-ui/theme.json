@@ -264,6 +264,37 @@
 							"fontFamily": "\"Fira Code\""
 						}
 					]
+				},
+				{
+					"name": "Libre Baskerville",
+					"slug": "libre-baskerville",
+					"fontFamily": "\"Libre Baskerville\", serif",
+					"fontFace": [
+						{
+							"src": [
+								"file:./assets/fonts/libre-baskerville/LibreBaskerville-Regular.woff2"
+							],
+							"fontWeight": "400",
+							"fontStyle": "normal",
+							"fontFamily": "\"Libre Baskerville\""
+						},
+						{
+							"src": [
+								"file:./assets/fonts/libre-baskerville/LibreBaskerville-Bold.woff2"
+							],
+							"fontWeight": "700",
+							"fontStyle": "normal",
+							"fontFamily": "\"Libre Baskerville\""
+						},
+						{
+							"src": [
+								"file:./assets/fonts/libre-baskerville/LibreBaskerville-Italic.woff2"
+							],
+							"fontWeight": "400",
+							"fontStyle": "italic",
+							"fontFamily": "\"Libre Baskerville\""
+						}
+					]
 				}
 			]
 		},
@@ -302,7 +333,7 @@
 			}
 		},
 		"typography": {
-			"fontFamily": "var:preset|font-family|manrope",
+			"fontFamily": "var:preset|font-family|libre-baskerville",
 			"fontSize": "var:preset|font-size|large",
 			"fontWeight": "300",
 			"letterSpacing": "-0.1px",
@@ -747,11 +778,13 @@
 					}
 				},
 				"typography": {
+					"fontFamily": "var:preset|font-family|libre-baskerville",
 					"fontSize": "var:preset|font-size|medium"
 				}
 			},
 			"caption": {
 				"typography": {
+					"fontFamily": "var:preset|font-family|libre-baskerville",
 					"fontSize": "var:preset|font-size|small",
 					"lineHeight": "1.4"
 				}
@@ -805,6 +838,7 @@
 			},
 			"heading": {
 				"typography": {
+					"fontFamily": "var:preset|font-family|libre-baskerville",
 					"fontWeight": "400",
 					"lineHeight": "1.125",
 					"letterSpacing": "-0.1px"
@@ -815,6 +849,7 @@
 					"text": "currentColor"
 				},
 				"typography": {
+					"fontFamily": "var:preset|font-family|libre-baskerville",
 					"textDecoration": "underline"
 				},
 				":hover": {

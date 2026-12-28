@@ -1,19 +1,320 @@
-<!-- wp:template-part {"slug":"header","area":"header","tagName":"header"} /-->
+<!-- wp:template-part {"slug":"header","tagName":"header","area":"header"} /-->
 
 <!-- wp:post-title {"level":1,"textAlign":"center"} /-->
 
-  <!-- wp:pattern {"slug":"biographies"} /-->
-
-<!-- wp:group {"tagName":"main","layout":{"type":"constrained"} } -->
-<main class="wp-block-group contact-page">
-    <!-- wp:post-content {"layout":{"inherit":true}} /-->
-</main>
+<!-- wp:group {"tagName":"main","className":"contact-page","layout":{"type":"constrained"}} -->
+<main class="wp-block-group contact-page"><!-- wp:post-content {"layout":{"inherit":true}} /--></main>
 <!-- /wp:group -->
-  
-<!-- wp:pattern {"slug":"timeline"} /-->
 
+<style>
+/* ===== TIMELINE STYLES (from style.css) ===== */
 
+@media all{
+  /* Footer template part (parts/footer.html): inset content from the left border */
+		footer {
+			padding-left: 2.50rem;
+			box-sizing: border-box;
+		}
+  }
 
+@media all and (orientation: portrait) {
+  .timeCo {
+    grid-column: 2 / span 1;
+    font-family: "Libre Baskerville";
+    font-weight: 800;
+    background-color: #CCCCFF;
+  }
 
+  .ruler {
+    position: relative;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
 
-<!-- wp:template-part {"slug":"footer","area":"footer","tagName":"footer"} /-->
+  .ruler::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    margin-left: -3px;
+    background-color: #ff9f55;
+  }
+
+  .horlage {
+    padding: 4% 6%;
+    position: relative;
+    background-color: inherit;
+    width: 50%;
+    background-color: #fff7e0;
+  }
+
+  .horlage::after {
+    content: '';
+    position: absolute;
+    width: 25px;
+    height: 25px;
+    right: -17px;
+    background-color: #fff7e0;
+    border: 4px solid #ff9f55;
+    top: 90%;
+    border-radius: 50%;
+    z-index: 1;
+  }
+
+  /* Override inline left:% from timeline_chron_entry — landscape keeps those for horizontal scroll. */
+  .horlage.left {
+    left: 0 !important;
+    background-color: #CCCCFF;
+    padding-left: 6px;
+  }
+
+  .horlage.right {
+    left: 50% !important;
+    background-color: #CCCCFF;
+    padding-right: 6px;
+  }
+
+  .left::before {
+    content: " ";
+    height: 0;
+    position: absolute;
+    top: 22px;
+    width: 0;
+    z-index: 1;
+    right: 4vw;
+    border: medium solid #fff7e0;
+    border-width: 10px 0 10px 10px;
+    border-color: transparent transparent transparent #fff7e0;
+  }
+
+  .right::before {
+    content: " ";
+    height: 0;
+    position: absolute;
+    top: 22px;
+    width: 0;
+    z-index: 1;
+    left: 4vw;
+    border: medium solid #fff7e0;
+    border-width: 10px 10px 10px 0;
+    border-color: transparent #fff7e0 transparent transparent;
+  }
+
+  .right::after {
+    left: -16px;
+  }
+
+  .content {
+    padding: 6%;
+    background-color: #FFF7E0;
+    position: relative;
+    border-radius: 6px;
+  }
+
+  .memory, .h5 { color: blue; }
+  .h5 { font-size: 5.4vw; text-align: start; margin: 1vw 0 0 0; }
+  .memory { font-size: 3vw; font-weight: 400; text-align: center; }
+}
+
+@media all and (orientation: landscape) {
+  .timeCo {
+    grid-column: 2 / span 6;
+    grid-row: 4;
+    font-family: "Libre Baskerville";
+    font-weight: 800;
+    background-color: #CCCCFF;
+  }
+
+  .ruler {
+    position: relative;
+    margin: 0 auto;
+    height: 90vh;
+    max-height: 90vh;
+    overflow-x: scroll;
+  }
+
+  .ruler::after {
+    content: '';
+    position: absolute;
+    width: 370%;
+    max-height: 6px;
+    background-color: #ff9f55;
+    top: calc(50% + 3px);
+    bottom: 0;
+    left: 0;
+  }
+
+  .horlage {
+    padding: 32px 8px;
+    position: relative;
+    background-color: inherit;
+    height: 50%;
+    width: 42vw;
+  }
+
+  .horlage::after {
+    content: '';
+    position: absolute;
+    width: 25px;
+    height: 25px;
+    left: 10%;
+    background-color: #fff7e0;
+    border: 4px solid #ff9f55;
+    border-radius: 50%;
+    z-index: 1;
+    bottom: -11%;
+    display: none;
+  }
+
+  .horlage.left {
+    position: absolute;
+  }
+
+  .horlage.right {
+    position: absolute;
+    top: 50%;
+    left: 15%;
+  }
+
+  .left::before {
+    content: " ";
+    height: 0;
+    position: absolute;
+    bottom: 1%;
+    width: 0;
+    z-index: 1;
+    left: 25%;
+    border: medium solid #fff7e0;
+    border-width: 10px 0 10px 10px;
+    border-color: transparent transparent transparent #fff7e0;
+  }
+
+  .right::before {
+    content: " ";
+    height: 0;
+    position: absolute;
+    top: 9%;
+    width: 0;
+    z-index: 1;
+    left: 25%;
+    border: medium solid #fff7e0;
+    border-width: 10px 10px 10px 0;
+    border-color: transparent #fff7e0 transparent transparent;
+  }
+
+  .right::after {
+    top: -6%;
+    left: 10%;
+  }
+
+  .content {
+    padding: 2%;
+    background-color: #fff7e0;
+    position: relative;
+    border-radius: 6px;
+    height: 100%;
+    min-width: 200px;
+    width: auto;
+    box-sizing: content-box;
+  }
+
+  .memory, .h5 { color: blue; }
+  .h5 { font-size: 1.8vw; text-align: start; margin: 1vw 0 0 0; }
+  .memory { font-size: 1.9vh; font-weight: 400; text-align: center; }
+}
+</style>
+
+<div class = "timeCo"> 
+			
+			<h3 class="h3"><u>Untouched Cocktails ~ Story Unfolds</u></h3>
+	
+ </p>
+			<div class="ruler">
+				
+							<div class="horlage right" id="chron12" style="left: 0%;">
+		<div class="content">
+			<h5 class="h5">2026</h5>
+			<p class="memory">Beta testing is performed the mobile site, and then UntouchedCocktails.com goes LIVE! Visitors can enjoy a gallery of Fireplace, Everyday, Special Occasion, Romantic, and Seasonal Cocktails; search ingredients, glasses, garnishes, and other elements; and Contact Us for more information.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron11" style="left: 15%;">
+		<div class="content">
+			<h5 class="h5">2025</h5>
+			<p class="memory">Beta testing begins on the desktop site, with subsequent changes to coding, additional plug-ins, and several revisions of visual presentation.</p>
+		</div>
+	</div>
+		<div class="horlage right" id="chron10" style="left: 45%;">
+		<div class="content">
+			<h5 class="h5">2024</h5>
+			<p class="memory">Overhaul of the color schematics for the website pages, so that search results assist users in exploring the gallery more organically. Nathaniel incorporates new functionality using existing plug-ins as well as writing his own, thereby further customizing the user&#039;s experience on the site. Meanwhile, Julia starts an in-person cocktail experience business (Clear Ice &amp; Bitters) that will become a source of additional and new images to add to the gallery, maintaining the key principle that photos used for UntouchedCocktails.com are unedited or filtered, taken before a first sip.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron9" style="left: 60%;">
+		<div class="content">
+			<h5 class="h5">Fall 2023</h5>
+			<p class="memory">Nathaniel introduces the more complex scripting aspects of the site&#039;s functionality. We continue to build the library, and using a defined set of parameters, tag photos so that visitors to the website may search by elements seen in the pictures.</p>
+		</div>
+	</div>
+		<div class="horlage right" id="chron8" style="left: 90%;">
+		<div class="content">
+			<h5 class="h5">Spring 2023</h5>
+			<p class="memory">The composition of our site is finalized, using cocktail categories as an organizing structure, and including site details such as color, shapes, and layout. We begin to explore new and different glass profiles to enrich the visual variety of cocktails. The Home Page is both beautiful and functional! A systematic labelling of searchable terms is applied to all of the photos in the library. We experiment with new photo environments.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron7" style="left: 105%;">
+		<div class="content">
+			<h5 class="h5">2022</h5>
+			<p class="memory">Nathaniel and Julia discuss the possibility of building a gallery-based website where the photos can be publicly shared. We decide upon a visually-driven philosophy, approaching cocktails as works of art, rather than recipes. We establish parameters and begin sketching out what the website might look like. Logo design is complete! Nathaniel begins the website build, researching coding and scripting. Our existing library of (literally) thousands of photos is sorted, vetted, and catalogued. Meanwhile, the library continues to grow.</p>
+		</div>
+	</div>
+		<div class="horlage right" id="chron6" style="left: 135%;">
+		<div class="content">
+			<h5 class="h5">April 2022</h5>
+			<p class="memory">Nathaniel and Julia discuss the possibility of building a gallery-based website where the photos can be publicly shared. We continue to take new pictures.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron5" style="left: 150%;">
+		<div class="content">
+			<h5 class="h5">2021</h5>
+			<p class="memory">Experimentation with botanicals, glass shapes, and garnishes. But what are we going to DO with all of these photos?!</p>
+		</div>
+	</div>
+		<div class="horlage right" id="chron4" style="left: 180%;">
+		<div class="content">
+			<h5 class="h5">2020</h5>
+			<p class="memory">COVID-19 lockdown inspires more creativity, resulting in more attention on the physical appearance (in addition to taste profile) of each cocktail. Julia joins Bob in taking and keeping a visual library of cocktails, and on average, three or four cocktails (with 8-10 pictures per cocktail) are captured each week.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron3" style="left: 195%;">
+		<div class="content">
+			<h5 class="h5">2017</h5>
+			<p class="memory">Bob begins taking photos of cocktails – the beginning of our comprehensive
+library. The images motivate research into layering, liquid density, infusion, and
+other mixing techniques; the spectrum of possibilities grows exponentially!</p>
+		</div>
+	</div>
+		<div class="horlage right" id="chron2" style="left: 240%;">
+		<div class="content">
+			<h5 class="h5">2015</h5>
+			<p class="memory">Julia begins to explore new types of liquors and mixers, experimenting with colors and garnishes as part of the cocktail experience.</p>
+		</div>
+	</div>
+		<div class="horlage left" id="chron1" style="left: 285%;">
+		<div class="content">
+			<h5 class="h5">2014</h5>
+			<p class="memory">After years of enjoying cocktails crafted at the kitchen counter, Julia&#039;s husband
+(Bob) decides to build her a professional-grade bar, using blended woodgrains
+and finished with an exquisite curved moulding.</p>
+		</div>
+	</div>
+							</div>
+							
+						  <!--EXPERIMENT HEREIN-->
+							
+					</div>
+
+</div>    <!--END of timeCo-->
+
+<!-- wp:template-part {"slug":"footer","tagName":"footer","area":"footer"} /-->
