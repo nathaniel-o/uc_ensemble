@@ -17,6 +17,17 @@
 	width: 5rem;
 }
 
+.uc-keywords-volume-table td:nth-child(2),
+.uc-keywords-volume-table th:nth-child(2),
+.uc-keywords-volume-table td:nth-child(3),
+.uc-keywords-volume-table th:nth-child(3),
+.uc-keywords-volume-table td:nth-child(4),
+.uc-keywords-volume-table th:nth-child(4) {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
 .uc-keywords-wrap .uc-keywords-panel {
 	background: #fff;
 	border: 1px solid #c3c4c7;

@@ -355,7 +355,7 @@
 		}
 		if ( overrides.fontColor ) {
 			root.style.setProperty( '--uc-feel-override-font', overrides.fontColor );
-			document.querySelectorAll( 'h1' ).forEach( function ( heading ) {
+			document.querySelectorAll( 'h1, .persistent-title' ).forEach( function ( heading ) {
 				if ( heading.closest( '.drinks-content-popout' ) ) {
 					return;
 				}
@@ -376,7 +376,7 @@
 					path.style.fill = overrides.highlightColor;
 				} );
 			}
-			document.querySelectorAll( 'h1' ).forEach( function ( heading ) {
+			document.querySelectorAll( 'h1, .persistent-title' ).forEach( function ( heading ) {
 				if ( heading.closest( '.drinks-content-popout' ) ) {
 					return;
 				}
@@ -609,7 +609,7 @@
 
 	function ucColorH1(){
 
-			var headings = document.querySelectorAll("h1");
+			var headings = document.querySelectorAll("h1, .persistent-title");
 					// Where more than one h1 exists...
 					for (let i = 0; i < headings.length; i++){
 						var heading = headings[i];

@@ -938,22 +938,7 @@ function dom_content_loaded($your_function, $another, $more) {
     return '<script>document.addEventListener("DOMContentLoaded", function() { ' . $background_script . ' });</script>';
 }
 
-function uc_dynamic_tagline($uc_page_id){
-
-	$dynamic_h1 = '<h1>';
-	#  Generate 2nd lines where <h1> is nonstandard
-	if (str_contains($uc_page_id, "gallery")){
-		$dynamic_h1 .= " ~ Gallery Page ~ </h1>";
-	}  else if (str_contains($uc_page_id, "contact")){
-        $dynamic_h1 .= "Learn More </h1>";
-	} else if (str_contains($uc_page_id, "home")){ 
-		$dynamic_h1 .= "Celebrating ~Every~ Occasion</h1>";
-	}
-
-	return $dynamic_h1;
-}
-
-// Params : Hook then Callback w/o () 
+// Params : Hook then Callback w/o ()
 add_action('wp_dashboard_setup', 'uc_add_custom_dashboard_widget');
 
 /// Ask jetpack to support MD for custom Post types . 

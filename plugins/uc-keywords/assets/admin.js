@@ -5,7 +5,7 @@
 		return;
 	}
 
-	function postForm(action, extra) {
+	function postForm(action, extra, timeoutMs) {
 		var body = new FormData();
 		body.append('action', action);
 		body.append('nonce', ucKeywords.nonce);
@@ -17,7 +17,7 @@
 		var controller = new AbortController();
 		var timer = window.setTimeout(function () {
 			controller.abort();
-		}, 40000);
+		}, timeoutMs || 40000);
 		return fetch(ucKeywords.ajaxUrl, {
 			method: 'POST',
 			credentials: 'same-origin',
@@ -234,6 +234,96 @@
 				.catch(function () {
 					submitBtn.disabled = false;
 					cancelBtn.hidden = true;
+				});
+		});
+	})();
+
+	(function initVolume() {
+		var form = document.getElementById('uc-keywords-volume-form');
+		if (!form) {
+			return;
+		}
+
+		var submitBtn = document.getElementById('uc-keywords-volume-submit');
+		var status = document.getElementById('uc-keywords-volume-status');
+		var results = document.getElementById('uc-keywords-volume-results');
+
+		function formatNumber(value) {
+			if (value === null || typeof value === 'undefined' || value === '') {
+				return '—';
+			}
+			return Number(value).toLocaleString();
+		}
+
+		function formatCpc(value) {
+			if (value === null || typeof value === 'undefined' || Number(value) <= 0) {
+				return '—';
+			}
+			return '$' + Number(value).toLocaleString(undefined, {
+				minimumFractionDigits: 2,
+				maximumFractionDigits: 2,
+			});
+		}
+
+		function renderResults(data) {
+			if (!results) {
+				return;
+			}
+			var rows = (data && data.rows) || [];
+			var label = (data && data.period && data.period.label) || '';
+			var html = '<h2>Last estimate</h2>';
+			if (!rows.length) {
+				html += '<p>No volume lookup has been run yet.</p>';
+				results.innerHTML = html;
+				return;
+			}
+			html += '<p>United States estimates for ' + label + '.</p>';
+			html += '<table class="widefat striped uc-keywords-volume-table"><thead><tr>';
+			html += '<th>Term</th><th>Approx. last month</th><th>12-month average</th><th>CPC</th><th>Notes</th>';
+			html += '</tr></thead><tbody>';
+			rows.forEach(function (row) {
+				html += '<tr>';
+				html += '<td><strong></strong></td>';
+				html += '<td>' + formatNumber(row.prior_volume) + '</td>';
+				html += '<td>' + (row.avg_volume ? formatNumber(row.avg_volume) : '—') + '</td>';
+				html += '<td>' + formatCpc(row.cpc) + '</td>';
+				html += '<td></td>';
+				html += '</tr>';
+			});
+			html += '</tbody></table>';
+			html += '<p class="description">These figures are estimates. Google rounds Keyword Planner volumes into bands, and Trends only reports relative interest.</p>';
+			results.innerHTML = html;
+			var bodyRows = results.querySelectorAll('tbody tr');
+			rows.forEach(function (row, index) {
+				if (!bodyRows[index]) {
+					return;
+				}
+				bodyRows[index].querySelector('strong').textContent = row.term || '';
+				bodyRows[index].children[4].textContent = row.note || '';
+			});
+		}
+
+		form.addEventListener('submit', function (event) {
+			event.preventDefault();
+			submitBtn.disabled = true;
+			status.hidden = false;
+			status.textContent = ucKeywords.i18n.volumeStart;
+
+			postForm(
+				'uc_keywords_volume',
+				{
+					terms: (document.getElementById('uc-keywords-volume-terms') || {}).value || '',
+				},
+				90000
+			)
+				.then(function (data) {
+					submitBtn.disabled = false;
+					status.textContent = ucKeywords.i18n.volumeDone;
+					renderResults(data);
+				})
+				.catch(function (err) {
+					submitBtn.disabled = false;
+					status.textContent = err.message || ucKeywords.i18n.error;
 				});
 		});
 	})();

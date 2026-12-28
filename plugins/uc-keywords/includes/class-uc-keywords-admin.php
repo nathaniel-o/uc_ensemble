@@ -23,6 +23,7 @@ class UC_Keywords_Admin {
 		add_action( 'wp_ajax_uc_keywords_spell_start', array( $this, 'ajax_spell_start' ) );
 		add_action( 'wp_ajax_uc_keywords_spell_step', array( $this, 'ajax_spell_step' ) );
 		add_action( 'wp_ajax_uc_keywords_spell_cancel', array( $this, 'ajax_spell_cancel' ) );
+		add_action( 'wp_ajax_uc_keywords_volume', array( $this, 'ajax_volume' ) );
 
 		add_action( 'admin_post_uc_keywords_download', array( $this, 'handle_download' ) );
 		add_action( 'admin_post_uc_keywords_delete', array( $this, 'handle_delete' ) );
@@ -99,6 +100,8 @@ class UC_Keywords_Admin {
 					'spellStart' => __( 'Starting spellcheck…', 'uc-keywords' ),
 					'spellDone'  => __( 'Spellcheck complete.', 'uc-keywords' ),
 					'spellCancel'=> __( 'Spellcheck cancelled.', 'uc-keywords' ),
+					'volumeStart' => __( 'Estimating last month…', 'uc-keywords' ),
+					'volumeDone'  => __( 'Estimate complete.', 'uc-keywords' ),
 				),
 			)
 		);
@@ -136,7 +139,7 @@ class UC_Keywords_Admin {
 		UC_Keywords_Storage::ensure_dirs();
 
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'runs'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $tab, array( 'runs', 'compare', 'canvas', 'spellcheck' ), true ) ) {
+		if ( ! in_array( $tab, array( 'runs', 'compare', 'canvas', 'spellcheck', 'volume' ), true ) ) {
 			$tab = 'runs';
 		}
 
@@ -158,6 +161,8 @@ class UC_Keywords_Admin {
 			include UC_KEYWORDS_PATH . 'admin/views/canvas.php';
 		} elseif ( 'spellcheck' === $tab ) {
 			include UC_KEYWORDS_PATH . 'admin/views/spellcheck.php';
+		} elseif ( 'volume' === $tab ) {
+			include UC_KEYWORDS_PATH . 'admin/views/volume.php';
 		} else {
 			include UC_KEYWORDS_PATH . 'admin/views/run.php';
 		}
@@ -171,6 +176,7 @@ class UC_Keywords_Admin {
 			'compare'    => __( 'Compare', 'uc-keywords' ),
 			'canvas'     => __( 'Canvas', 'uc-keywords' ),
 			'spellcheck' => __( 'Spellcheck', 'uc-keywords' ),
+			'volume'     => __( 'Volume', 'uc-keywords' ),
 		);
 		echo '<h2 class="nav-tab-wrapper">';
 		foreach ( $tabs as $slug => $label ) {
@@ -292,6 +298,17 @@ class UC_Keywords_Admin {
 		$spell = new UC_Keywords_Spellcheck();
 		$spell->cancel();
 		wp_send_json_success( array( 'message' => __( 'Cancelled.', 'uc-keywords' ) ) );
+	}
+
+	public function ajax_volume(): void {
+		$this->ajax_guard();
+		$raw    = isset( $_POST['terms'] ) ? wp_unslash( $_POST['terms'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$volume = new UC_Keywords_Volume();
+		$result = $volume->lookup_text( is_string( $raw ) ? $raw : '' );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $result );
 	}
 
 	private function ajax_guard(): void {

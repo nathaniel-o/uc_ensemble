@@ -263,12 +263,18 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
 	display: none !important;
 }
 
-h1 {
+h1,
+p.persistent-title {
 	color: #b8b5ff;
 	text-align: center;
 	font-size: var(--uc-h1-font-size);
 	margin-top: 0.5em;
 	margin-bottom: 0.5em;
+}
+
+p.persistent-title {
+	font-weight: 400;
+	line-height: 1.125;
 }
 
 h2.wp-block-heading,
@@ -418,7 +424,7 @@ h2.wp-block-heading.has-text-align-center {
     @media screen and (min-width: 600px) and (min-width: calc(100dvh - 39px)) and (not (max-aspect-ratio: 3/2)){
 
 
-		.persistent-h1{
+		.persistent-title{
 /* 			display: none;  */
 		}
 		/* Force images to maintain aspect ratio */
@@ -691,7 +697,7 @@ h2.wp-block-heading.has-text-align-center {
 			--uc-h1-font-size: var(--wp--preset--font-size--x-large);
 		}
 
-        .persistent-h1 { 
+        .persistent-title { 
 			text-wrap: nowrap;
 			font-size: var(--uc-h1-font-size);
 		}
@@ -958,11 +964,6 @@ h2.wp-block-heading.has-text-align-center {
 
 
 	@media all{ 
-		
-		/* On home page, hide all h1 except those with class 'persistent-h1' */
-		body.home h1:not(.persistent-h1) {
-			display: none;
-		}
 		
 		.wp-container-core-buttons-is-layout-d43d3558 {
 			background-color: transparent; 
@@ -1418,7 +1419,7 @@ h2.wp-block-heading.has-text-align-center {
 		/*    Search Bar not too wide  */ 
 		.wp-block-search {
 			max-width: 800px;
-			margin: 2em auto;
+			margin: 0.4rem auto 0.55rem;
 			justify-self: center;
 		}
 
@@ -1909,12 +1910,14 @@ h2.wp-block-heading.has-text-align-center {
 				height: auto;
 				margin: 0;
 
-				font-size: 1.1rem;
+				font-size: inherit;
+				font-weight: inherit;
+				font-style: italic;
 				text-align: center;
 				color: var(--std-white-font);
 
-				letter-spacing: 0.09em;
-				line-height: 1.6em;
+				letter-spacing: inherit;
+				line-height: 1.4;
 
 			}
 
@@ -1960,7 +1963,8 @@ h2.wp-block-heading.has-text-align-center {
 
 		.tier-one{	margin: 0;	}
 
-		h1 { /*"Untouched Cocktails ~~ Celebrating Every Occasion"*/
+		h1,
+		p.persistent-title { /*"Untouched Cocktails ~~ Celebrating Every Occasion"*/
 			display: flex;
 			justify-content: center;
 			text-align: center;
@@ -2122,7 +2126,7 @@ h2.wp-block-heading.has-text-align-center {
 			/*for some reason, removing this bungles the @400px  resize condition */
 
 			font-size: 1.1em;  /*2vh*/
-			line-height: 0.8em;	/* 1.4vh */
+			line-height: 1.4;
 			font-weight: bold;
 			font-style: italic;
 
@@ -2166,13 +2170,14 @@ h2.wp-block-heading.has-text-align-center {
 			display: block;
 			margin: auto;
 			text-align: center;
-			font-size: 1.2em;
+			font-size: 1.1em;
 			text-align: center;
-			font-weight: normal;
+			font-weight: bold;
 			font-style: italic;
 			margin: auto;
 			height: fit-viewport-keeping-aspect-ratio;
-			line-height: 1.6em;
+			letter-spacing: inherit;
+			line-height: 1.4;
 		}
 
 		/*this for ALL VIDEO properties*/
@@ -2330,7 +2335,8 @@ h2.wp-block-heading.has-text-align-center {
 
 			}
 
-			h1 { /*"Untouched Cocktails ~~ Celebrating Every Occasion"*/
+			h1,
+			p.persistent-title { /*"Untouched Cocktails ~~ Celebrating Every Occasion"*/
 				display: flex;
 				justify-content: center;
 				background-color: transparent;
@@ -2396,14 +2402,15 @@ h2.wp-block-heading.has-text-align-center {
 
 	@container (max-width: 440px){
 
-		.quoteOne, .quoteTwo{
+		.quoteOne, .quoteTwo, .quoteThree{
 
 			font-family: "Libre Baskerville", serif;
 
 			font-size: 0.8em;
-			line-height: 0.9em;
+			line-height: 1.4;
 			font-weight: bold;
 			font-style: italic;
+			letter-spacing: inherit;
 
 			}
 		/*Top of page quote one*/
@@ -2437,12 +2444,16 @@ h2.wp-block-heading.has-text-align-center {
 								width by choice line breaks.   */
 
 		margin: 0.5rem 0;
+		line-height: 1.4;
 
 		}
 		.quoteThree{
 
-			font-size: 1.2em;  /*    Override small font for quoteThree 
-									on esp'y small screens.    */
+			font-size: 0.9rem;
+			font-weight: bold;
+			font-style: italic;
+			letter-spacing: inherit;
+			line-height: 1.4;
 
 		}
 
@@ -2458,7 +2469,7 @@ h2.wp-block-heading.has-text-align-center {
 		margin-top: 16px;
 	}
 	.wp-block-search {
-		margin: 4px auto;
+		margin: 0.35rem auto 0.45rem;
 		width: 88%;
 		max-width: 88%;
 	}
@@ -3748,7 +3759,7 @@ ol.wp-block-latest-comments {
 	.quoteTwo,
 	.quoteThree,
 	.quote p,
-	.persistent-h1,
+	.persistent-title,
 	h1.wp-block-heading,
 	h2.wp-block-heading,
 	h3.wp-block-heading,
@@ -3828,4 +3839,30 @@ ol.wp-block-latest-comments {
 	table {
 		max-width: 100%;
 	}
+}
+
+/* Welcome quotes: normal line spacing; the third quote matches the first two. */
+body.home .quoteOne,
+body.home .quoteTwo,
+body.home .quoteThree,
+body.home .quoteOne p,
+body.home .quoteTwo p,
+body.home .quoteThree p {
+	letter-spacing: inherit;
+	word-spacing: normal;
+	line-height: 1.4;
+}
+
+body.home .quoteOne p,
+body.home .quoteTwo p,
+body.home .quoteThree p {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+body.home .quoteThree,
+body.home .quoteThree p {
+	font-family: "Libre Baskerville", serif;
+	font-style: italic;
+	letter-spacing: inherit;
 }
