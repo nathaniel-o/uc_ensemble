@@ -72,7 +72,7 @@
 						
 				
 				
-				<a href ="http://untouchedcocktails.com/contact-us/">
+				<a href ="http://untouchedcocktails.com/contact/">
 					<button name = "" type="" class="std-button" form=""
 						formmethod ="" action = "" > Learn More </button>
 				</a>

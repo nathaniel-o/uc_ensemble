@@ -210,12 +210,12 @@ function uc_add_footer_layout_to_editor( $settings ) {
  */
 add_filter( 'render_block_core/paragraph', 'uc_footer_questions_link_url' );
 function uc_footer_questions_link_url( $block_content ) {
-	$marker = 'href="/contact-us/#contact-form-19"';
+	$marker = 'href="/contact/#contact-form-19"';
 	if ( strpos( $block_content, $marker ) === false ) {
 		return $block_content;
 	}
 
-	$url = esc_url( home_url( '/contact-us/#contact-form-19' ) );
+	$url = esc_url( home_url( '/contact/#contact-form-19' ) );
 	return str_replace( $marker, 'href="' . $url . '"', $block_content );
 }
 
@@ -329,6 +329,99 @@ function uc_render_drink_gallery_block( $attributes, $content, $block ) {
 	ob_start();
 	include get_theme_file_path( 'blocks/drink-gallery/render.php' );
 	return ob_get_clean();
+}
+
+add_action( 'init', 'uc_register_article_source_block' );
+function uc_register_article_source_block() {
+	$block_dir = get_theme_file_path( 'blocks/article-source' );
+	$editor_js = $block_dir . '/editor.js';
+
+	wp_register_script(
+		'uc-article-source-editor',
+		get_theme_file_uri( 'blocks/article-source/editor.js' ),
+		array( 'wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-i18n', 'wp-server-side-render' ),
+		file_exists( $editor_js ) ? (string) filemtime( $editor_js ) : wp_get_theme()->get( 'Version' ),
+		true
+	);
+
+	register_block_type(
+		$block_dir,
+		array(
+			'editor_script' => 'uc-article-source-editor',
+		)
+	);
+}
+
+/**
+ * Preview data for a URL that cannot be embedded.
+ *
+ * @param string $url Absolute URL.
+ * @return array{title:string,description:string,image:string}
+ */
+function uc_article_source_preview( $url ) {
+	$empty = array(
+		'title'       => '',
+		'description' => '',
+		'image'       => '',
+	);
+
+	$cache_key = 'uc_article_source_' . md5( $url );
+	$cached    = get_transient( $cache_key );
+	if ( is_array( $cached ) ) {
+		return array_merge( $empty, $cached );
+	}
+
+	$response = wp_remote_get(
+		$url,
+		array(
+			'timeout'             => 8,
+			'redirection'         => 3,
+			'limit_response_size' => 300000,
+			'user-agent'          => 'UntouchedCocktails source preview',
+		)
+	);
+
+	if ( is_wp_error( $response ) || (int) wp_remote_retrieve_response_code( $response ) !== 200 ) {
+		set_transient( $cache_key, $empty, 15 * MINUTE_IN_SECONDS );
+		return $empty;
+	}
+
+	$html = (string) wp_remote_retrieve_body( $response );
+	$preview = array(
+		'title'       => uc_article_source_meta( $html, array( 'og:title', 'twitter:title' ) ),
+		'description' => uc_article_source_meta( $html, array( 'og:description', 'twitter:description', 'description' ) ),
+		'image'       => uc_article_source_meta( $html, array( 'og:image', 'twitter:image' ) ),
+	);
+
+	if ( $preview['title'] === '' && preg_match( '/<title[^>]*>(.*?)<\/title>/is', $html, $match ) ) {
+		$preview['title'] = wp_strip_all_tags( html_entity_decode( $match[1], ENT_QUOTES, 'UTF-8' ) );
+	}
+
+	if ( $preview['image'] !== '' ) {
+		$preview['image'] = esc_url_raw( $preview['image'] );
+	}
+
+	set_transient( $cache_key, $preview, 12 * HOUR_IN_SECONDS );
+	return $preview;
+}
+
+/**
+ * Read the first matching meta tag content.
+ *
+ * @param string   $html Page HTML.
+ * @param string[] $keys Meta property or name values.
+ * @return string
+ */
+function uc_article_source_meta( $html, $keys ) {
+	foreach ( $keys as $key ) {
+		$pattern = '/<meta[^>]+(?:property|name)=["\']' . preg_quote( $key, '/' ) . '["\'][^>]+content=["\']([^"\']+)["\'][^>]*>/i';
+		$reverse = '/<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']' . preg_quote( $key, '/' ) . '["\'][^>]*>/i';
+		if ( preg_match( $pattern, $html, $match ) || preg_match( $reverse, $html, $match ) ) {
+			return trim( wp_strip_all_tags( html_entity_decode( $match[1], ENT_QUOTES, 'UTF-8' ) ) );
+		}
+	}
+
+	return '';
 }
 
 add_action( 'init', 'uc_register_gallery_patterns' );

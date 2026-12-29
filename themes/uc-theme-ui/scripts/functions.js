@@ -445,7 +445,7 @@
 		//console.log(pageID); 
 		// Set background color - home uses std vars, others use page-specific
 		if(!pageID.includes('special-occasion')){
-			let bgColorVar = (pageID === 'home' || pageID === 'contact-us') 
+			let bgColorVar = (pageID === 'home' || pageID === 'contact' || pageID === 'contact-us') 
 				? 'var(--std-bg-color, var(--default-bg-color))' 
 				: 'var(--' + pageID + '-bg-color, var(--default-bg-color))';
 			anPage.style.backgroundColor = bgColorVar;
@@ -904,7 +904,7 @@ function ucSearch(e){
 	// Open filtered drinks carousel using drinks plugin
 	if (!window.drinksPluginCarousel || !window.drinksPluginCarousel.summon) {
 		// console.error('Drinks plugin carousel not available, redirecting to contact page');
-		const contactUrl = window.location.origin + '/contact-us/';
+		const contactUrl = window.location.origin + '/contact/';
 		window.location.href = contactUrl;
 		return;
 	}

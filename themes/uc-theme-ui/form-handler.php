@@ -1,5 +1,5 @@
 <?php
- 	 #  "http://untouchedcocktails.com/wordpress/contact-us/"> 
+ 	 #  "http://untouchedcocktails.com/wordpress/contact/"> 
 
 	#action = "<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); 
      

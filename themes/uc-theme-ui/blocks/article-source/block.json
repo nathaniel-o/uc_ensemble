@@ -1,0 +1,23 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "uc/article-source",
+	"title": "Article Source",
+	"category": "embed",
+	"icon": "admin-links",
+	"description": "Paste any URL. Supported sites embed; other sites show a preview card or a plain link.",
+	"keywords": [ "embed", "link", "url", "preview", "article" ],
+	"textdomain": "untouchedcocktails-theme",
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ]
+	},
+	"attributes": {
+		"url": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"style": "file:./style.css",
+	"render": "file:./render.php"
+}

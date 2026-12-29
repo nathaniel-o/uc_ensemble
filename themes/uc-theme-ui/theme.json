@@ -919,6 +919,11 @@
 			"name": "page-no-title",
 			"postTypes": ["page"],
 			"title": "Page No Title"
+		},
+		{
+			"name": "page-articles",
+			"postTypes": ["page"],
+			"title": "Page Articles"
 		}
 	],
 	"blockPatterns": [
