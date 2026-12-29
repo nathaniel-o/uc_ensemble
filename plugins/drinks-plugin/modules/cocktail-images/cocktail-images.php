@@ -226,7 +226,8 @@ class Cocktail_Images_Module {
             $readme_content = file_get_contents($readme_path);
             
             // Simple markdown to HTML conversion for basic formatting
-            $html_content = $this->simple_markdown_to_html($readme_content);
+            $readme_content = preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]/u', '', $readme_content);
+            $html_content = $this->simple_markdown_to_html(is_string($readme_content) ? $readme_content : '');
             
             ?>
                 <div class="card">
@@ -239,12 +240,10 @@ class Cocktail_Images_Module {
                     
                     <div class="media-library-checker-section">
                         <button type="button" id="run-media-analysis" class="button button-primary">
-                            <span class="dashicons dashicons-chart-bar"></span>
                             Run Media Library Analysis
                         </button>
 
                         <button type="button" id="view-results" class="button button-secondary" style="margin-left: 10px; display: none;">
-                            <span class="dashicons dashicons-external"></span>
                             View Results
                         </button>
                     </div>
@@ -256,7 +255,6 @@ class Cocktail_Images_Module {
                     
                     <div class="sync-metadata-section">
                         <button type="button" id="sync-metadata" class="button button-primary">
-                            <span class="dashicons dashicons-update"></span>
                             Sync Metadata
                         </button>
                         
@@ -284,12 +282,10 @@ class Cocktail_Images_Module {
                         
                         <div style="margin-top: 10px;">
                             <button type="button" id="clear-srcset-cache" class="button button-secondary">
-                                <span class="dashicons dashicons-trash"></span>
                                 Clear Srcset Cache
                             </button>
                             
                             <button type="button" id="rebuild-srcset-cache" class="button button-primary" style="margin-left: 10px;">
-                                <span class="dashicons dashicons-update"></span>
                                 Rebuild Cache
                             </button>
                         </div>
@@ -304,7 +300,7 @@ class Cocktail_Images_Module {
                             var originalText = button.html();
                             
                             // Disable button and show loading
-                            button.prop('disabled', true).html('<span class="dashicons dashicons-update-alt spinning"></span> Running Analysis...');
+                            button.prop('disabled', true).text('Running Analysis...');
                             $('#view-results').hide();
                             
                             // Make AJAX request to run analysis
@@ -347,7 +343,7 @@ class Cocktail_Images_Module {
                             var originalText = button.html();
                             
                             // Disable button and show loading
-                            button.prop('disabled', true).html('<span class="dashicons dashicons-update-alt spinning"></span> Syncing...');
+                            button.prop('disabled', true).text('Syncing...');
                             $('#sync-results').hide();
                             
                             // Make AJAX request to sync metadata
@@ -421,7 +417,7 @@ class Cocktail_Images_Module {
                             var originalText = button.html();
                             
                             // Disable button and show loading
-                            button.prop('disabled', true).html('<span class="dashicons dashicons-update-alt spinning"></span> Clearing...');
+                            button.prop('disabled', true).text('Clearing...');
                             
                             $.ajax({
                                 url: ajaxurl,
@@ -458,7 +454,7 @@ class Cocktail_Images_Module {
                             var originalText = button.html();
                             
                             // Disable button and show loading
-                            button.prop('disabled', true).html('<span class="dashicons dashicons-update-alt spinning"></span> Rebuilding...');
+                            button.prop('disabled', true).text('Rebuilding...');
                             
                             $.ajax({
                                 url: ajaxurl,

@@ -22,7 +22,7 @@ $drinks_search->method();
 
 ## 🔄 Frontend Program Flows
 
-### FLOW 1: Pop-Out Clicks 🖼️→📋
+### FLOW 1: Pop-Out Clicks
 
 User clicks image with `data-cocktail-pop-out="true"`
 
@@ -50,7 +50,7 @@ Returns: Published drink posts array
 
 ---
 
-### FLOW 2: Carousel Clicks 🖼️→🎠
+### FLOW 2: Carousel Clicks
 
 User clicks image with `data-cocktail-carousel="true"`
 

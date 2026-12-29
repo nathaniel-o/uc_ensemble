@@ -2,6 +2,10 @@
 
 A modern WordPress plugin for enhanced image display with Pop Out effects, Core Lightbox integration, automatic dimension analysis for aspect ratio management, and **complete carousel functionality migrated from cocktail-images plugin**.
 
+## Excerpts
+
+Drink posts use the saved description as the excerpt when one is written. Otherwise WordPress can generate the first 55 words of the drink content. The Drinks Plugin admin page has **Fill Empty Excerpts**, which stores that text on drink posts whose excerpt is empty and leaves existing excerpts unchanged.
+
 ## What Changed
 
 ### Portrait / mid-width pop-out fit (2026-07)
@@ -10,7 +14,7 @@ A modern WordPress plugin for enhanced image display with Pop Out effects, Core 
 - **CSS:** Stacked rules apply for `(orientation: portrait), (max-width: 760px)` with a definite viewport height chain and ~50/50 flex split (media / content). Dynamic `clamp()` type on title + `ul`. Wide landscape (`orientation: landscape` and `min-width: 761px`) keeps side-by-side.
 - **JS:** `fitPopoutPortraitLayout` runs for stacked viewports (portrait OR ≤760px), targets a 50/50 budget, then scales type if the metadata half still overflows. Clears fit vars outside that band; re-runs on resize, orientation, width MQ, and shuffle.
 
-## 🚀 Features
+## Features
 
 ### Core Functionality
 - **Enhanced Image Blocks** - Extends WordPress core image blocks with additional controls
@@ -31,7 +35,7 @@ A modern WordPress plugin for enhanced image display with Pop Out effects, Core 
 - **Dynamic Content Support** - MutationObserver for dynamically added images
 - **Responsive Design** - Mobile-friendly lightbox and image handling
 
-## 📦 Installation
+## Installation
 
 ### Prerequisites
 - WordPress 5.0+ (Gutenberg)
@@ -43,7 +47,7 @@ A modern WordPress plugin for enhanced image display with Pop Out effects, Core 
 3. For development: Run `npm install` and `npm run dev`
 4. For production: Run `npm run build`
 
-## 🛠️ Development
+## Development
 ### Project Structure
 ```
 drinks-plugin/
@@ -81,16 +85,16 @@ npm run build
 ```
 
 **What gets built:**
-- ✅ `src/index.js` → `build/index.js`
-- ✅ `src/frontend.js` → `build/frontend.js`
+- `src/index.js` → `build/index.js`
+- `src/frontend.js` → `build/frontend.js`
 
 **What does NOT get built:**
-- ❌ `modules/` directory (completely separate from build)
-- ❌ `modules/cocktail-images/src/` (loaded directly as vanilla JS)
+- `modules/` directory (completely separate from build)
+- `modules/cocktail-images/src/` (loaded directly as vanilla JS)
 
 The cocktail-images module loads its JavaScript files directly from `modules/cocktail-images/src/` without any build step. This is fine since the module's JS files are vanilla JavaScript, not requiring compilation.
 
-## 🎯 Usage
+## Usage
 
 ### Block Editor Integration
 The plugin enhances **WordPress core image blocks** with additional controls:
@@ -197,9 +201,9 @@ The plugin uses advanced title normalization for accurate drink matching:
 **Example:**
 - Image title: "Bourbon-Old-fashioned_AU-T-2-2" → normalized: "bourbon old fashioned"
 - Post title: "Bourbon Old Fashioned" → normalized: "bourbon old fashioned"
-- **Result**: ✅ Perfect match!
+- **Result**: Perfect match!
 
-## 🎨 CSS Classes
+## CSS Classes
 
 ### Applied Classes
 - `.cocktail-carousel` - Carousel functionality enabled
@@ -211,7 +215,7 @@ The plugin uses advanced title normalization for accurate drink matching:
 - `data-wp-lightbox="true"` - Enables core lightbox
 - `data-wp-lightbox-group="drinks-plugin"` - Groups lightbox images
 
-## 🔧 Configuration
+## Configuration
 
 ### Build System Configuration
 The plugin automatically uses built assets when available:
@@ -233,7 +237,7 @@ All plugin styles are in `src/style.css`:
 - **Image orientation styles** for `.portrait` and `.landscape`
 - **Responsive design** with media queries
 
-## 🐛 Debugging
+## Debugging
 
 ### Console Logging
 The plugin includes comprehensive debugging:
@@ -244,12 +248,12 @@ The plugin includes comprehensive debugging:
 
 ### Debug Messages
 Look for these console prefixes:
-- `🔍 ucPortraitLandscape:` - Dimension analysis
-- `🚀 Drinks Plugin:` - Initialization
-- `🖼️ ucPortraitLandscape:` - Class assignments
-- `⚠️ ucPortraitLandscape:` - Warnings and errors
+- `ucPortraitLandscape:` - Dimension analysis
+- `Drinks Plugin:` - Initialization
+- `ucPortraitLandscape:` - Class assignments
+- `ucPortraitLandscape:` - Warnings and errors
 
-## 📋 Version History
+## Version History
 
 ### Version 2.0.0 (Current)
 - **Modern Build System** - Integrated `@wordpress/scripts`
@@ -267,7 +271,7 @@ Look for these console prefixes:
 - 1.1.0 - Added lightbox functionality
 - 1.0.0 - Initial release
 
-## 🔗 Dependencies
+## Dependencies
 
 ### WordPress Dependencies
 - `wp-blocks` - Block editor integration
@@ -282,11 +286,11 @@ Look for these console prefixes:
 - `@wordpress/scripts` - Build system and tooling
 - Modern JavaScript tooling via `@wordpress/scripts`
 
-## 📄 License
+## License
 
 This plugin is developed for WordPress and follows WordPress development practices.
 
-## 🆘 Support
+## Support
 
 For issues and questions:
 1. Check the console for debug messages
@@ -296,4 +300,4 @@ For issues and questions:
 
 ---
 
-**Built with ❤️ for WordPress developers** 
+**Built for WordPress developers** 

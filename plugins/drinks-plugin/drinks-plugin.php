@@ -74,6 +74,8 @@ class DrinksPlugin {
         add_filter('wp_insert_post_data', array($this, 'apply_drink_description_excerpt'), 20, 2);
         add_action('save_post', array($this, 'sync_drink_description_to_aioseo'), 20, 2);
         add_action('rest_after_insert_post', array($this, 'sync_drink_description_to_aioseo_after_rest'), 20, 3);
+        add_filter('excerpt_allowed_wrapper_blocks', array($this, 'allow_drink_post_content_in_excerpts'));
+        add_filter('get_the_excerpt', array($this, 'override_drink_excerpt_with_description'), 11, 2);
         
         // Admin: sync metadata functionality
         add_action('wp_ajax_sync_drinks_metadata', array($this, 'handle_sync_drinks_metadata'));
@@ -895,15 +897,51 @@ class DrinksPlugin {
             }
 
             /**
-             * All in One SEO uses #post_excerpt. An empty excerpt falls through to the list in the post body.
-             * Save the drink description as the excerpt during the same write.
+             * Let WordPress build a drink excerpt from the metadata list inside the drink block.
+             *
+             * @param string[] $allowed_wrapper_blocks Wrapper blocks whose inner blocks can form an excerpt.
+             * @return string[]
+             */
+            public function allow_drink_post_content_in_excerpts($allowed_wrapper_blocks) {
+                if (!is_array($allowed_wrapper_blocks)) {
+                    $allowed_wrapper_blocks = array();
+                }
+                if (!in_array('drinks/drink-post-content', $allowed_wrapper_blocks, true)) {
+                    $allowed_wrapper_blocks[] = 'drinks/drink-post-content';
+                }
+                return $allowed_wrapper_blocks;
+            }
+
+            /**
+             * A saved drink description replaces the generated excerpt.
+             *
+             * @param string       $excerpt Excerpt text.
+             * @param WP_Post|null $post    Post object.
+             * @return string
+             */
+            public function override_drink_excerpt_with_description($excerpt, $post = null) {
+                $post = get_post($post);
+                if (!$post || $post->post_type !== 'post') {
+                    return $excerpt;
+                }
+
+                $description = $this->drink_post_content_saved_description($post->post_content);
+                if ($description === null || $description === '') {
+                    return $excerpt;
+                }
+
+                return $description;
+            }
+
+            /**
+             * Save the drink description as the excerpt. An empty description leaves the excerpt
+             * blank so WordPress can use the first 55 words of the drink content.
              *
              * @param array $data    Slashed post data.
              * @param array $postarr Post array.
              * @return array
              */
             public function apply_drink_description_excerpt($data, $postarr) {
-                unset($postarr);
                 if (!is_array($data) || ($data['post_type'] ?? '') !== 'post') {
                     return $data;
                 }
@@ -912,12 +950,124 @@ class DrinksPlugin {
                 }
 
                 $description = $this->drink_post_content_saved_description(wp_unslash($data['post_content'] ?? ''));
-                if ($description === null || $description === '') {
+                if ($description !== null && $description !== '') {
+                    $data['post_excerpt'] = $description;
                     return $data;
                 }
 
-                $data['post_excerpt'] = $description;
+                $post_id = isset($postarr['ID']) ? (int) $postarr['ID'] : 0;
+                if ($post_id <= 0) {
+                    return $data;
+                }
+
+                $previous = get_post($post_id);
+                if (!$previous) {
+                    return $data;
+                }
+
+                $previous_description = $this->drink_post_content_saved_description($previous->post_content);
+                $incoming_excerpt = isset($data['post_excerpt']) ? trim(wp_unslash((string) $data['post_excerpt'])) : '';
+                if ($previous_description !== null && $previous_description !== '' && $incoming_excerpt === $previous_description) {
+                    $data['post_excerpt'] = '';
+                }
+
                 return $data;
+            }
+
+            /**
+             * True when the post is a drink post.
+             *
+             * @param int $post_id Post ID.
+             * @return bool
+             */
+            private function is_drink_post($post_id) {
+                $post_id = (int) $post_id;
+                return $post_id > 0 && (
+                    drinks_post_has_drink_taxonomy($post_id)
+                    || drinks_post_uses_drink_post_content($post_id)
+                );
+            }
+
+            /**
+             * Drink posts, any status except auto-draft and trash.
+             *
+             * @return WP_Post[]
+             */
+            private function get_drink_posts_for_excerpts() {
+                $posts = get_posts(array(
+                    'post_type' => 'post',
+                    'post_status' => array('publish', 'draft', 'pending', 'future', 'private'),
+                    'numberposts' => -1,
+                    'orderby' => 'ID',
+                    'order' => 'ASC',
+                ));
+
+                $drinks = array();
+                foreach ($posts as $post) {
+                    if ($post instanceof WP_Post && $this->is_drink_post($post->ID)) {
+                        $drinks[] = $post;
+                    }
+                }
+
+                return $drinks;
+            }
+
+            /**
+             * Count drink posts whose stored excerpt is empty.
+             *
+             * @return int
+             */
+            public function count_empty_drink_excerpts() {
+                $count = 0;
+                foreach ($this->get_drink_posts_for_excerpts() as $post) {
+                    if (trim((string) $post->post_excerpt) === '') {
+                        ++$count;
+                    }
+                }
+                return $count;
+            }
+
+            /**
+             * Write the generated excerpt into drink posts whose excerpt is empty.
+             * A saved description wins; otherwise WordPress uses the first 55 words.
+             *
+             * @return array{filled:int,skipped:int,failed:int}
+             */
+            public function fill_empty_drink_excerpts() {
+                $filled = 0;
+                $skipped = 0;
+                $failed = 0;
+
+                foreach ($this->get_drink_posts_for_excerpts() as $post) {
+                    if (trim((string) $post->post_excerpt) !== '') {
+                        ++$skipped;
+                        continue;
+                    }
+
+                    $excerpt = trim(wp_strip_all_tags(get_the_excerpt($post)));
+                    if ($excerpt === '') {
+                        ++$failed;
+                        continue;
+                    }
+
+                    $updated = wp_update_post(array(
+                        'ID' => $post->ID,
+                        'post_excerpt' => $excerpt,
+                    ), true);
+
+                    if (is_wp_error($updated) || !$updated) {
+                        ++$failed;
+                        continue;
+                    }
+
+                    ++$filled;
+                }
+
+                return array(
+                    'filled' => $filled,
+                    'skipped' => $skipped,
+                    'failed' => $failed,
+                );
             }
 
             /**
@@ -1944,7 +2094,7 @@ class DrinksPlugin {
                     'manage_options',
                     'drinks-plugin',
                     array($this, 'admin_page'),
-                    'dashicons-custom-glass',
+                    'dashicons-admin-generic',
                     31
                 );
                 
@@ -1969,6 +2119,24 @@ class DrinksPlugin {
 
                 $migrate_notice = '';
                 $migrate_notice_class = 'success';
+                $excerpt_notice = '';
+                $excerpt_notice_class = 'success';
+                if (
+                    isset($_POST['drinks_fill_empty_excerpts'])
+                    && check_admin_referer('drinks_fill_empty_excerpts')
+                ) {
+                    if (function_exists('set_time_limit')) {
+                        set_time_limit(120);
+                    }
+                    $result = $this->fill_empty_drink_excerpts();
+                    $excerpt_notice = sprintf(
+                        'Filled %d excerpt(s). Already filled: %d. Failed: %d.',
+                        (int) $result['filled'],
+                        (int) $result['skipped'],
+                        (int) $result['failed']
+                    );
+                    $excerpt_notice_class = ((int) $result['failed'] > 0) ? 'error' : 'success';
+                }
                 if (
                     isset($_POST['drinks_migrate_post_content'])
                     && check_admin_referer('drinks_migrate_post_content')
@@ -2016,24 +2184,27 @@ class DrinksPlugin {
                 
                 
                 ?>
-                <div class="wrap">
+                <div class="wrap drinks-plugin-admin-page">
                 <h1>Drinks Plugin</h1>
                 
                 <div class="drinks-admin-columns">
                 <!-- Left Column: Drinks Plugin Content -->
                 <div class="drinks-admin-column">
-                <h2>🍹 Drinks Plugin</h2>
-                
                 <div class="card">
-                <h3>Description</h3>
-                <p>A modern WordPress plugin for enhanced image display with Pop Out effects, Core Lightbox integration, and automatic dimension analysis for aspect ratio management.</p>
-                </div>
-                
-                <div class="card">
-                <h2>Documentation</h2>
-                <div class="drinks-plugin-readme">
-                <?php echo $readme_content; ?>
-                </div>
+                <h2>Excerpts</h2>
+                <p>Drink posts keep an empty excerpt until one is written. Fill Empty Excerpts stores the saved description, or the first 55 words of the drink content, on posts whose excerpt is empty. Posts that already have an excerpt are left unchanged.</p>
+                <p><?php echo esc_html(sprintf('%d drink post(s) currently have an empty excerpt.', $this->count_empty_drink_excerpts())); ?></p>
+                <?php if ($excerpt_notice !== '') : ?>
+                <p><strong><?php echo $excerpt_notice_class === 'error' ? 'Fill failed: ' : 'Done. '; ?><?php echo esc_html($excerpt_notice); ?></strong></p>
+                <?php endif; ?>
+                <form method="post">
+                    <?php wp_nonce_field('drinks_fill_empty_excerpts'); ?>
+                    <p>
+                        <button type="submit" name="drinks_fill_empty_excerpts" value="1" class="button button-primary">
+                            Fill Empty Excerpts
+                        </button>
+                    </p>
+                </form>
                 </div>
                 
                 <div class="card">
@@ -2058,7 +2229,6 @@ class DrinksPlugin {
                 
                 <div class="sync-metadata-section">
                 <button type="button" id="sync-drinks-metadata" class="button button-primary">
-                <span class="dashicons dashicons-update"></span>
                 Sync All Drinks Metadata
                 </button>
                 
@@ -2081,6 +2251,13 @@ class DrinksPlugin {
                 <button type="button" class="notice-dismiss" onclick="jQuery('#sync-error').hide();"><span class="screen-reader-text">Dismiss this notice.</span></button>
                 </div>
                 </div>
+                </div>
+                </div>
+
+                <div class="card">
+                <h2>Documentation</h2>
+                <div class="drinks-plugin-readme">
+                <?php echo $readme_content; ?>
                 </div>
                 </div>
                 
@@ -2127,7 +2304,7 @@ class DrinksPlugin {
                         
                         // Clear previous messages and show loading
                         clearSyncNotices();
-                        button.prop('disabled', true).html('<span class="dashicons dashicons-update-alt spinning"></span> Syncing...');
+                        button.prop('disabled', true).text('Syncing...');
                         $('#sync-status').show();
                         
                         // Make AJAX request to sync metadata
@@ -2166,7 +2343,7 @@ class DrinksPlugin {
                 
                 <!-- Right Column: Cocktail Images Module Content -->
                 <div class="drinks-admin-column">
-                <h2>🖼️ Cocktail Images Module</h2>
+                <h2>Cocktail Images Module</h2>
                 <?php
                 // Get cocktail-images module content
                 $cocktail_module = get_cocktail_images_module();
@@ -2418,9 +2595,25 @@ class DrinksPlugin {
             }
             
             /**
+             * Remove emoji and pictographs from admin documentation.
+             *
+             * @param string $text Source text.
+             * @return string
+             */
+            private function strip_admin_emoticons($text) {
+                if (!is_string($text) || $text === '') {
+                    return '';
+                }
+
+                $stripped = preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]/u', '', $text);
+                return is_string($stripped) ? $stripped : $text;
+            }
+
+            /**
             * Convert markdown to HTML (basic conversion for main admin page)
             */
             private function markdown_to_html($markdown) {
+                $markdown = $this->strip_admin_emoticons($markdown);
                 // Convert headers
                 $markdown = preg_replace('/^### (.*$)/m', '<h3>$1</h3>', $markdown);
                 $markdown = preg_replace('/^## (.*$)/m', '<h2>$1</h2>', $markdown);
@@ -2455,6 +2648,7 @@ class DrinksPlugin {
             * Used for Drinks Search documentation pages
             */
             private function markdown_to_html_enhanced($markdown) {
+                $markdown = $this->strip_admin_emoticons($markdown);
                 // Escape HTML
                 $html = htmlspecialchars($markdown, ENT_NOQUOTES, 'UTF-8');
                 
