@@ -139,8 +139,13 @@
 		}
 
 		function uploadChunk(file, uploadId, index, total) {
+<<<<<<< Updated upstream
 			var start = index * chunkSize;
 			var end = Math.min(file.size, start + chunkSize);
+=======
+			var start = index * ucMigrate.chunkSize;
+			var end = Math.min(file.size, start + ucMigrate.chunkSize);
+>>>>>>> Stashed changes
 			var blob = file.slice(start, end);
 			var body = new FormData();
 			body.append('action', 'uc_migrate_chunk_upload');
@@ -156,6 +161,7 @@
 				credentials: 'same-origin',
 				body: body,
 			}).then(function (res) {
+<<<<<<< Updated upstream
 				return res.text().then(function (text) {
 					var data = null;
 					try {
@@ -166,6 +172,9 @@
 						}
 						throw new Error(ucMigrate.i18n.error + ' (HTTP ' + res.status + ')');
 					}
+=======
+				return res.json().then(function (data) {
+>>>>>>> Stashed changes
 					if (!res.ok || !data || !data.success) {
 						var msg =
 							(data && data.data && data.data.message) ||
@@ -185,7 +194,11 @@
 				return;
 			}
 
+<<<<<<< Updated upstream
 			var total = Math.max(1, Math.ceil(file.size / chunkSize));
+=======
+			var total = Math.max(1, Math.ceil(file.size / ucMigrate.chunkSize));
+>>>>>>> Stashed changes
 			var uploadId = uuid();
 			var index = 0;
 
