@@ -28,12 +28,15 @@ require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-export.php';
 require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-import.php';
 require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-chunk-upload.php';
 require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-admin.php';
+require_once UC_MIGRATE_PATH . 'includes/class-uc-migrate-compat.php';
 
 /**
  * Bootstrap admin UI and AJAX handlers.
  */
 function uc_migrate_init() {
 	UC_Migrate_Storage::ensure_dirs();
+	UC_Migrate_Compat::ensure_mu_plugin();
+	UC_Migrate_Compat::hooks();
 
 	$export = new UC_Migrate_Export();
 	$export->hooks();
@@ -53,5 +56,6 @@ add_action( 'plugins_loaded', 'uc_migrate_init' );
  */
 function uc_migrate_activate() {
 	UC_Migrate_Storage::ensure_dirs();
+	UC_Migrate_Compat::ensure_mu_plugin();
 }
 register_activation_hook( __FILE__, 'uc_migrate_activate' );

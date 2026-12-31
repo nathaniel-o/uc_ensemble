@@ -11,7 +11,7 @@
 <div class="frame">
 <div class="wrap">
 	<div class="col1">
-		<img class="img" src="https://untouchedcocktails.com/wp-content/uploads/2026/02/headshotJRA-1.jpg" width="160" height="160" alt="Julia Adams">
+		<img class="img" src="http://localhost:8080/uc.com/wp-content/uploads/2026/02/headshotJRA-1.jpg" width="160" height="160" alt="Julia Adams">
 		<div class="inner">
 			<p>Fascinated by the world of liquor, bitters, mixers, garnishes, and glasses, Julia Adams began by making drinks for family, friends, and colleagues. She now has an eclectic collection of barware and ingredients, and is always looking for new elements with which to experiment.</p>
 		</div>
@@ -27,7 +27,7 @@
 <div class="frame">
 <div class="wrap">
 	<div class="col1">
-		<img class="img" src="https://untouchedcocktails.com/wp-content/uploads/2026/02/000a.jpg" width="160" height="160" alt="Nathaniel OToole">
+		<img class="img" src="http://localhost:8080/uc.com/wp-content/uploads/2026/02/000a.jpg" width="160" height="160" alt="Nathaniel OToole">
 		<div class="inner">
 			<p>Intrigued by the social implications of the digital age, Nathaniel's interest for this project lies in highlighting simple pleasures' convergence with artistic inspiration, for all to enjoy. A hobby student, he maintains that self-education projects have been beneficial in maintaining a user-minded approach to IT.</p>
 		</div>

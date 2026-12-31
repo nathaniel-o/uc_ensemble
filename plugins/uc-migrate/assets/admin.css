@@ -33,3 +33,33 @@
 .uc-migrate-wrap code {
 	font-size: 12px;
 }
+
+.uc-migrate-wrap .uc-migrate-readme {
+	max-width: 980px;
+}
+
+.uc-migrate-readme h1,
+.uc-migrate-readme h2,
+.uc-migrate-readme h3 {
+	margin-top: 1.25em;
+}
+
+.uc-migrate-readme h1 {
+	margin-top: 0;
+}
+
+.uc-migrate-readme-pre {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	padding: 0.75rem 1rem;
+	overflow: auto;
+}
+
+.uc-migrate-readme-table {
+	margin: 0.75rem 0 1rem;
+}
+
+.uc-migrate-readme-table th,
+.uc-migrate-readme-table td {
+	vertical-align: top;
+}

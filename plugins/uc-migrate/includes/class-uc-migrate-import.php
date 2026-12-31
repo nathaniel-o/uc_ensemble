@@ -93,6 +93,7 @@ class UC_Migrate_Import {
 		if ( '' === $new_url ) {
 			$new_url = $install_url;
 		}
+		$new_url = self::keep_request_port( $new_url );
 
 		wp_cache_flush();
 		$pin = new UC_Migrate_Url_Replace();
@@ -105,7 +106,7 @@ class UC_Migrate_Import {
 		);
 		$old = isset( $args['old_urls'] ) && is_array( $args['old_urls'] ) ? $args['old_urls'] : array();
 		if ( is_array( $manifest ) ) {
-			foreach ( array( 'source_url', 'siteurl' ) as $key ) {
+			foreach ( array( 'source_url', 'siteurl', 'request_url' ) as $key ) {
 				if ( ! empty( $manifest[ $key ] ) ) {
 					$old[] = untrailingslashit( (string) $manifest[ $key ] );
 				}
@@ -153,6 +154,12 @@ class UC_Migrate_Import {
 					return $swapped;
 				}
 				$steps[] = sprintf( 'Restored %d files under wp-content', $swapped['file_count'] );
+				$file_stats = $replacer->replace_in_files( $expanded, $new_url, WP_CONTENT_DIR );
+				$steps[]    = sprintf(
+					'File URL replace: %d replacements in %d files',
+					$file_stats['replacements'],
+					$file_stats['files']
+				);
 			} else {
 				$steps[] = 'No wp-content/ folder in archive (DB-only restore)';
 			}
@@ -171,6 +178,9 @@ class UC_Migrate_Import {
 		$htaccess = self::align_htaccess( $new_url );
 		$this->unpin_request_urls();
 		$replacer->force_home_and_siteurl( $new_url );
+		delete_option( 'uc_migrate_export_job' );
+		UC_Migrate_Compat::ensure_mu_plugin();
+		$steps[] = 'Installed Page Optimize compatibility for this site URL';
 		// The dump replaced session tokens, so the browser's cookie is no longer
 		// valid. Sign the same account back in after the flush, before the redirect.
 		$this->resume_admin_session( $keep_login );
@@ -532,6 +542,41 @@ class UC_Migrate_Import {
 	}
 
 	/**
+	 * Apache here listens on 8080. A New URL typed without that port would
+	 * rewrite the site onto localhost:80, which does not answer.
+	 */
+	public static function keep_request_port( string $url ): string {
+		$url  = untrailingslashit( $url );
+		$host = isset( $_SERVER['HTTP_HOST'] ) ? trim( (string) wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
+		$host = (string) preg_replace( '/[^A-Za-z0-9.:_-]/', '', $host );
+		if ( '' === $url || '' === $host || ! str_contains( $host, ':' ) ) {
+			return $url;
+		}
+
+		$req_name = strtolower( (string) preg_replace( '/:\d+$/', '', $host ) );
+		$url_host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$url_port = wp_parse_url( $url, PHP_URL_PORT );
+		if ( '' === $url_host || null !== $url_port ) {
+			return $url;
+		}
+		if ( ! in_array( $url_host, array( 'localhost', '127.0.0.1' ), true ) ) {
+			return $url;
+		}
+		if ( ! in_array( $req_name, array( 'localhost', '127.0.0.1' ), true ) ) {
+			return $url;
+		}
+
+		$scheme = (string) wp_parse_url( $url, PHP_URL_SCHEME );
+		$path   = (string) wp_parse_url( $url, PHP_URL_PATH );
+		$port   = (string) preg_replace( '/^.*:/', '', $host );
+		if ( '' === $scheme || '' === $port ) {
+			return $url;
+		}
+
+		return untrailingslashit( $scheme . '://' . $url_host . ':' . $port . $path );
+	}
+
+	/**
 	 * Point RewriteBase and the front-controller rule at $url's path.
 	 *
 	 * flush_rewrite_rules() builds those lines from home_url(). Calling this
@@ -690,6 +735,9 @@ class UC_Migrate_Import {
 		if ( str_starts_with( $rel, 'uploads/uc-migrate' ) || str_starts_with( $rel, 'plugins/uc-migrate' ) ) {
 			return true;
 		}
+		if ( 'mu-plugins/uc-migrate-compat.php' === $rel ) {
+			return true;
+		}
 		// Production drop-ins. object-cache.php from the live site requires
 		// the Memcached extension and takes this PHP down on the next request.
 		if ( in_array( $rel, array( 'object-cache.php', 'advanced-cache.php', 'db.php' ), true ) ) {
@@ -722,6 +770,7 @@ class UC_Migrate_Import {
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		$path = wp_parse_url( $url, PHP_URL_PATH );
 		$path = $path ? untrailingslashit( $path ) : '';
+		$port = wp_parse_url( $url, PHP_URL_PORT );
 
 		if ( ! $host ) {
 			return $out;
@@ -734,9 +783,27 @@ class UC_Migrate_Import {
 			$hosts[] = 'www.' . $host;
 		}
 
-		foreach ( $hosts as $h ) {
-			$out[] = 'https://' . $h . $path;
-			$out[] = 'http://' . $h . $path;
+		$local = in_array( strtolower( $host ), array( 'localhost', '127.0.0.1' ), true );
+		if ( 'localhost' === strtolower( $host ) ) {
+			$hosts[] = '127.0.0.1';
+		} elseif ( '127.0.0.1' === $host ) {
+			$hosts[] = 'localhost';
+		}
+
+		// Keep :8080. Dropping it made scheme variants miss the URLs this
+		// install actually stores, including a uc.co export bound for live.
+		$ports = array( $port ? (int) $port : 0 );
+		if ( $local && $port ) {
+			$ports[] = 0;
+		}
+
+		foreach ( array_unique( $hosts ) as $h ) {
+			foreach ( array_unique( $ports ) as $p ) {
+				$authority = $h . ( $p ? ':' . $p : '' );
+				$out[]     = 'https://' . $authority . $path;
+				$out[]     = 'http://' . $authority . $path;
+				$out[]     = '//' . $authority . $path;
+			}
 		}
 
 		return array_values( array_unique( $out ) );

@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       UC Keywords
- * Plugin URI:        https://untouchedcocktails.com
+ * Plugin URI:        http://localhost:8080/uc.com
  * Description:       In-browser keyword runs: n-gram tables, metrics, compare, and a migrate-style run catalogue. No Python.
  * Version:           0.1.6
  * Requires at least: 6.0

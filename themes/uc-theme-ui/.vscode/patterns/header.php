@@ -38,7 +38,7 @@
             
 <a href="index.html" >
 	<figure class = "icon">
-				<img src = "https://untouchedcocktails.com/wp-content/uploads/2023/04/logo062022.jpg" />
+				<img src = "http://localhost:8080/uc.com/wp-content/uploads/2023/04/logo062022.jpg" />
 	</figure>
 	</a>
 	  

@@ -32,13 +32,33 @@ class UC_Migrate_Admin {
 			'dashicons-migrate',
 			59
 		);
+		add_submenu_page(
+			self::SLUG,
+			__( 'UC Migrate', 'uc-migrate' ),
+			__( 'Export / Import', 'uc-migrate' ),
+			'manage_options',
+			self::SLUG,
+			array( $this, 'render_page' )
+		);
+		add_submenu_page(
+			self::SLUG,
+			__( 'UC Migrate README', 'uc-migrate' ),
+			__( 'README', 'uc-migrate' ),
+			'manage_options',
+			self::SLUG . '-readme',
+			array( $this, 'render_page' )
+		);
 	}
 
 	/**
 	 * @param string $hook Hook.
 	 */
 	public function assets( $hook ): void {
-		if ( 'toplevel_page_' . self::SLUG !== $hook ) {
+		$screens = array(
+			'toplevel_page_' . self::SLUG,
+			self::SLUG . '_page_' . self::SLUG . '-readme',
+		);
+		if ( ! in_array( $hook, $screens, true ) ) {
 			return;
 		}
 
@@ -91,8 +111,12 @@ class UC_Migrate_Admin {
 			wp_die( esc_html__( 'You do not have permission to access UC Migrate.', 'uc-migrate' ) );
 		}
 
-		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'export'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $tab, array( 'export', 'import' ), true ) ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : self::SLUG; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'export'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( self::SLUG . '-readme' === $page ) {
+			$tab = 'readme';
+		}
+		if ( ! in_array( $tab, array( 'export', 'import', 'readme' ), true ) ) {
 			$tab = 'export';
 		}
 
@@ -105,6 +129,8 @@ class UC_Migrate_Admin {
 
 		if ( 'import' === $tab ) {
 			include UC_MIGRATE_PATH . 'admin/views/import.php';
+		} elseif ( 'readme' === $tab ) {
+			include UC_MIGRATE_PATH . 'admin/views/readme.php';
 		} else {
 			include UC_MIGRATE_PATH . 'admin/views/export.php';
 		}
@@ -112,14 +138,176 @@ class UC_Migrate_Admin {
 		echo '</div>';
 	}
 
+	/**
+	 * Render README.md for the admin screen.
+	 */
+	public static function readme_html(): string {
+		$path = UC_MIGRATE_PATH . 'README.md';
+		if ( ! is_readable( $path ) ) {
+			return '<p>' . esc_html__( 'README.md is missing from the plugin directory.', 'uc-migrate' ) . '</p>';
+		}
+
+		$markdown = (string) file_get_contents( $path );
+		return self::markdown_to_html( $markdown );
+	}
+
+	/**
+	 * Convert the plugin README subset of Markdown to HTML.
+	 */
+	public static function markdown_to_html( string $markdown ): string {
+		$lines  = preg_split( "/\r\n|\n|\r/", $markdown );
+		$html   = array();
+		$para   = array();
+		$list   = '';
+		$in_pre = false;
+		$pre    = array();
+		$table  = array();
+
+		$flush_para = static function () use ( &$html, &$para ): void {
+			if ( empty( $para ) ) {
+				return;
+			}
+			$html[] = '<p>' . self::markdown_inline( implode( ' ', $para ) ) . '</p>';
+			$para   = array();
+		};
+		$flush_list = static function () use ( &$html, &$list ): void {
+			if ( '' === $list ) {
+				return;
+			}
+			$html[] = '</' . $list . '>';
+			$list   = '';
+		};
+		$flush_table = static function () use ( &$html, &$table ): void {
+			if ( empty( $table ) ) {
+				return;
+			}
+			$html[] = '<table class="widefat striped uc-migrate-readme-table">';
+			foreach ( $table as $index => $row ) {
+				$cells = array_map( 'trim', explode( '|', trim( $row, '| ' ) ) );
+				if ( 0 === $index ) {
+					$html[] = '<thead><tr>';
+					foreach ( $cells as $cell ) {
+						$html[] = '<th>' . self::markdown_inline( $cell ) . '</th>';
+					}
+					$html[] = '</tr></thead><tbody>';
+					continue;
+				}
+				if ( 1 === $index && preg_match( '/^[\s|:-]+$/', $row ) ) {
+					continue;
+				}
+				$html[] = '<tr>';
+				foreach ( $cells as $cell ) {
+					$html[] = '<td>' . self::markdown_inline( $cell ) . '</td>';
+				}
+				$html[] = '</tr>';
+			}
+			$html[] = '</tbody></table>';
+			$table  = array();
+		};
+
+		if ( ! is_array( $lines ) ) {
+			return '';
+		}
+
+		foreach ( $lines as $line ) {
+			if ( $in_pre ) {
+				if ( str_starts_with( $line, '```' ) ) {
+					$html[] = '<pre class="uc-migrate-readme-pre"><code>' . esc_html( implode( "\n", $pre ) ) . '</code></pre>';
+					$pre    = array();
+					$in_pre = false;
+				} else {
+					$pre[] = $line;
+				}
+				continue;
+			}
+
+			if ( str_starts_with( $line, '```' ) ) {
+				$flush_para();
+				$flush_list();
+				$flush_table();
+				$in_pre = true;
+				continue;
+			}
+
+			if ( str_starts_with( ltrim( $line ), '|' ) ) {
+				$flush_para();
+				$flush_list();
+				$table[] = $line;
+				continue;
+			}
+			$flush_table();
+
+			if ( preg_match( '/^(#{1,3})\s+(.*)$/', $line, $m ) ) {
+				$flush_para();
+				$flush_list();
+				$level  = strlen( $m[1] );
+				$html[] = '<h' . $level . '>' . self::markdown_inline( $m[2] ) . '</h' . $level . '>';
+				continue;
+			}
+
+			if ( preg_match( '/^\s*[-*]\s+(.*)$/', $line, $m ) ) {
+				$flush_para();
+				if ( 'ul' !== $list ) {
+					$flush_list();
+					$html[] = '<ul>';
+					$list   = 'ul';
+				}
+				$html[] = '<li>' . self::markdown_inline( $m[1] ) . '</li>';
+				continue;
+			}
+
+			if ( preg_match( '/^\s*\d+\.\s+(.*)$/', $line, $m ) ) {
+				$flush_para();
+				if ( 'ol' !== $list ) {
+					$flush_list();
+					$html[] = '<ol>';
+					$list   = 'ol';
+				}
+				$html[] = '<li>' . self::markdown_inline( $m[1] ) . '</li>';
+				continue;
+			}
+
+			if ( '' === trim( $line ) ) {
+				$flush_para();
+				$flush_list();
+				continue;
+			}
+
+			$flush_list();
+			$para[] = trim( $line );
+		}
+
+		if ( $in_pre ) {
+			$html[] = '<pre class="uc-migrate-readme-pre"><code>' . esc_html( implode( "\n", $pre ) ) . '</code></pre>';
+		}
+		$flush_para();
+		$flush_list();
+		$flush_table();
+
+		return implode( "\n", $html );
+	}
+
+	/**
+	 * Escape a Markdown line, then restore inline code and bold.
+	 */
+	private static function markdown_inline( string $text ): string {
+		$escaped = esc_html( $text );
+		$escaped = preg_replace( '/`([^`]+)`/', '<code>$1</code>', $escaped ) ?? $escaped;
+		$escaped = preg_replace( '/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $escaped ) ?? $escaped;
+		return $escaped;
+	}
+
 	private function tabs( string $current ): void {
 		$tabs = array(
 			'export' => __( 'Export', 'uc-migrate' ),
 			'import' => __( 'Import', 'uc-migrate' ),
+			'readme' => __( 'README', 'uc-migrate' ),
 		);
 		echo '<h2 class="nav-tab-wrapper">';
 		foreach ( $tabs as $slug => $label ) {
-			$url   = admin_url( 'admin.php?page=' . self::SLUG . '&tab=' . $slug );
+			$url = 'readme' === $slug
+				? admin_url( 'admin.php?page=' . self::SLUG . '-readme' )
+				: admin_url( 'admin.php?page=' . self::SLUG . '&tab=' . $slug );
 			$class = $current === $slug ? 'nav-tab nav-tab-active' : 'nav-tab';
 			printf(
 				'<a href="%s" class="%s">%s</a>',

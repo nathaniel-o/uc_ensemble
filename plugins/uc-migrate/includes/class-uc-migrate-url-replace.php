@@ -82,32 +82,15 @@ class UC_Migrate_Url_Replace {
 		$tables_touched = 0;
 		$rows_touched   = 0;
 
-		$targets = array(
-			$wpdb->options     => array( 'option_value' ),
-			$wpdb->posts       => array( 'post_content', 'post_excerpt', 'guid', 'post_title' ),
-			$wpdb->postmeta    => array( 'meta_value' ),
-			$wpdb->comments    => array( 'comment_content', 'comment_author_url' ),
-			$wpdb->commentmeta => array( 'meta_value' ),
-			$wpdb->termmeta    => array( 'meta_value' ),
-			$wpdb->terms       => array( 'name', 'slug' ),
-			$wpdb->usermeta    => array( 'meta_value' ),
-		);
-
-		if ( ! empty( $wpdb->term_taxonomy ) ) {
-			$targets[ $wpdb->term_taxonomy ] = array( 'description' );
-		}
-
-		foreach ( $targets as $table => $columns ) {
-			if ( ! $this->table_exists( $table ) ) {
-				continue;
-			}
-			$pk = $this->primary_key( $table );
-			if ( ! $pk ) {
+		foreach ( $this->url_tables() as $table ) {
+			$columns = $this->text_columns( $table );
+			$pk      = $this->primary_keys( $table );
+			if ( empty( $columns ) || empty( $pk ) ) {
 				continue;
 			}
 
 			$changed_in_table = false;
-			$col_list         = array_merge( array( $pk ), $columns );
+			$col_list         = array_values( array_unique( array_merge( $pk, $columns ) ) );
 			$col_sql          = implode( ', ', array_map( array( $this, 'quote_ident' ), $col_list ) );
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifiers only.
 			$rows = $wpdb->get_results( "SELECT {$col_sql} FROM `{$table}`", ARRAY_A );
@@ -133,7 +116,11 @@ class UC_Migrate_Url_Replace {
 					}
 				}
 				if ( ! empty( $updates ) ) {
-					$wpdb->update( $table, $updates, array( $pk => $row[ $pk ] ) );
+					$where = array();
+					foreach ( $pk as $key_col ) {
+						$where[ $key_col ] = $row[ $key_col ];
+					}
+					$wpdb->update( $table, $updates, $where );
 					$changed_in_table = true;
 				}
 			}
@@ -152,6 +139,64 @@ class UC_Migrate_Url_Replace {
 			'tables'       => $tables_touched,
 			'rows'         => $rows_touched,
 			'replacements' => $this->replacements,
+		);
+	}
+
+	/**
+	 * Replace URLs in text files under wp-content after the archive is restored.
+	 *
+	 * @param string[] $searches Old URLs.
+	 * @return array{files:int,replacements:int}
+	 */
+	public function replace_in_files( array $searches, string $replace, string $root ): array {
+		$replace = untrailingslashit( $replace );
+		$files   = 0;
+		$before  = $this->replacements;
+		if ( '' === $replace || ! is_dir( $root ) ) {
+			return array(
+				'files'        => 0,
+				'replacements' => 0,
+			);
+		}
+
+		$skip_dirs = array( '.git', 'node_modules', 'uc-migrate', 'cache', 'upgrade', 'ai1wm-backups' );
+		$exts      = array( 'php', 'js', 'css', 'html', 'htm', 'json', 'txt', 'svg', 'xml', 'md', 'scss', 'map' );
+
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS )
+		);
+		foreach ( $iterator as $item ) {
+			/** @var SplFileInfo $item */
+			if ( ! $item->isFile() || ! $item->isReadable() || ! $item->isWritable() ) {
+				continue;
+			}
+			$path = $item->getPathname();
+			$rel  = ltrim( str_replace( '\\', '/', substr( $path, strlen( rtrim( $root, '/\\' ) ) ) ), '/' );
+			foreach ( $skip_dirs as $skip ) {
+				if ( $rel === $skip || str_starts_with( $rel, $skip . '/' ) || str_contains( $rel, '/' . $skip . '/' ) ) {
+					continue 2;
+				}
+			}
+			$ext = strtolower( pathinfo( $path, PATHINFO_EXTENSION ) );
+			if ( ! in_array( $ext, $exts, true ) ) {
+				continue;
+			}
+			if ( $item->getSize() > 8 * 1024 * 1024 ) {
+				continue;
+			}
+			$original = file_get_contents( $path );
+			if ( ! is_string( $original ) || '' === $original ) {
+				continue;
+			}
+			$new = $this->str_replace_all( $original, $searches, $replace );
+			if ( $new !== $original && false !== file_put_contents( $path, $new ) ) {
+				++$files;
+			}
+		}
+
+		return array(
+			'files'        => $files,
+			'replacements' => $this->replacements - $before,
 		);
 	}
 
@@ -239,9 +284,14 @@ class UC_Migrate_Url_Replace {
 	private function str_replace_all( string $data, array $searches, string $replace ): string {
 		// Hold the destination aside first. http://localhost/uc.co is a prefix
 		// of http://localhost/uc.com, so a second pass would turn it into uc.comm.
-		$protect = "\x00UCMKEEP\x00";
+		$protect         = "\x00UCMKEEP\x00";
+		$protect_escaped = "\x00UCMKEEPESC\x00";
+		$escaped_replace = str_replace( '/', '\\/', $replace );
 		if ( '' !== $replace && str_contains( $data, $replace ) ) {
 			$data = str_replace( $replace, $protect, $data );
+		}
+		if ( $escaped_replace !== $replace && str_contains( $data, $escaped_replace ) ) {
+			$data = str_replace( $escaped_replace, $protect_escaped, $data );
 		}
 
 		usort(
@@ -251,17 +301,39 @@ class UC_Migrate_Url_Replace {
 			}
 		);
 
+		$pairs = array();
+		foreach ( $searches as $search ) {
+			if ( '' === $search || $search === $replace ) {
+				continue;
+			}
+			$pairs[] = array( $search, $replace );
+			$escaped_search  = str_replace( '/', '\\/', $search );
+			$escaped_replace = str_replace( '/', '\\/', $replace );
+			if ( $escaped_search !== $search ) {
+				$pairs[] = array( $escaped_search, $escaped_replace );
+			}
+		}
+
+		usort(
+			$pairs,
+			static function ( $a, $b ) {
+				return strlen( $b[0] ) <=> strlen( $a[0] );
+			}
+		);
+
 		$tokens = array();
 		$i      = 0;
-		foreach ( $searches as $search ) {
-			if ( '' === $search || $search === $replace || ! str_contains( $data, $search ) ) {
+		foreach ( $pairs as $pair ) {
+			$search      = $pair[0];
+			$replacement = $pair[1];
+			if ( ! str_contains( $data, $search ) ) {
 				continue;
 			}
 			$token = "\x00UCM" . $i . "\x00";
 			$count = 0;
 			$data  = str_replace( $search, $token, $data, $count );
 			$this->replacements += $count;
-			$tokens[ $token ]    = $replace;
+			$tokens[ $token ]    = $replacement;
 			++$i;
 		}
 
@@ -270,6 +342,9 @@ class UC_Migrate_Url_Replace {
 		}
 		if ( str_contains( $data, $protect ) ) {
 			$data = str_replace( $protect, $replace, $data );
+		}
+		if ( str_contains( $data, $protect_escaped ) ) {
+			$data = str_replace( $protect_escaped, $escaped_replace, $data );
 		}
 		return $data;
 	}
@@ -290,6 +365,59 @@ class UC_Migrate_Url_Replace {
 		return in_array( $token, array( 'a', 'O', 's', 'b', 'i', 'd', 'C', 'R', 'r' ), true );
 	}
 
+	/**
+	 * Every base table in this database, including plugin tables such as AIOSEO.
+	 *
+	 * @return string[]
+	 */
+	private function url_tables(): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$tables = $wpdb->get_col( 'SHOW FULL TABLES WHERE Table_type = "BASE TABLE"' );
+		if ( ! is_array( $tables ) ) {
+			return array();
+		}
+
+		return array_values( array_filter( array_map( 'strval', $tables ) ) );
+	}
+
+	/**
+	 * String columns that can store a URL.
+	 *
+	 * @return string[]
+	 */
+	private function text_columns( string $table ): array {
+		global $wpdb;
+
+		$quoted = $this->quote_ident( $table );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifier only.
+		$cols = $wpdb->get_results( "SHOW COLUMNS FROM {$quoted}", ARRAY_A );
+		if ( ! is_array( $cols ) ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( $cols as $col ) {
+			$name = isset( $col['Field'] ) ? (string) $col['Field'] : '';
+			$type = isset( $col['Type'] ) ? strtolower( (string) $col['Type'] ) : '';
+			if ( '' === $name || '' === $type ) {
+				continue;
+			}
+			if ( in_array( $name, array( 'user_pass', 'user_activation_key' ), true ) ) {
+				continue;
+			}
+			if ( str_ends_with( $name, '_hash' ) || 'url_hash' === $name ) {
+				continue;
+			}
+			if ( preg_match( '/^(char|varchar|tinytext|text|mediumtext|longtext|json)\b/', $type ) ) {
+				$out[] = $name;
+			}
+		}
+
+		return $out;
+	}
+
 	private function table_exists( string $table ): bool {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -297,14 +425,34 @@ class UC_Migrate_Url_Replace {
 		return $found === $table;
 	}
 
-	private function primary_key( string $table ): ?string {
+	/**
+	 * @return string[]
+	 */
+	private function primary_keys( string $table ): array {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$row = $wpdb->get_row( "SHOW KEYS FROM `{$table}` WHERE Key_name = 'PRIMARY'", ARRAY_A );
-		if ( ! is_array( $row ) || empty( $row['Column_name'] ) ) {
-			return null;
+
+		$quoted = $this->quote_ident( $table );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifier only.
+		$rows = $wpdb->get_results( "SHOW KEYS FROM {$quoted} WHERE Key_name = 'PRIMARY'", ARRAY_A );
+		if ( ! is_array( $rows ) ) {
+			return array();
 		}
-		return $row['Column_name'];
+
+		usort(
+			$rows,
+			static function ( $a, $b ) {
+				return (int) ( $a['Seq_in_index'] ?? 0 ) <=> (int) ( $b['Seq_in_index'] ?? 0 );
+			}
+		);
+
+		$keys = array();
+		foreach ( $rows as $row ) {
+			if ( ! empty( $row['Column_name'] ) ) {
+				$keys[] = (string) $row['Column_name'];
+			}
+		}
+
+		return $keys;
 	}
 
 	private function quote_ident( string $ident ): string {

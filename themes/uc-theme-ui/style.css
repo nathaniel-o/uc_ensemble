@@ -218,16 +218,16 @@ Untouched Cocktails Theme c. 2025, (C) DUE EDIT
 	--autumnal-shadow: black; /* color used for background svg */
 
     /* Background Images */
-    --everyday-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/Everyday-cocktail-with-shadow-shapes-mockup.pptx.png');
-    --romantic-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/Romantic-cocktail-with-shadow-shapes-mockup.pptx.png');
-    --special-occasion-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/Special-Occasion-cocktail-with-shadow-shapes-mockup.pptx.png');
-/*     --summertime-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/Summertime-cocktail-with-shadow-shapes-mockup.pptx.png');
- *//*     --springtime-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/Summertime-cocktail-with-shadow-shapes-mockup.pptx.png');
+    --everyday-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/Everyday-cocktail-with-shadow-shapes-mockup.pptx.png');
+    --romantic-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/Romantic-cocktail-with-shadow-shapes-mockup.pptx.png');
+    --special-occasion-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/Special-Occasion-cocktail-with-shadow-shapes-mockup.pptx.png');
+/*     --summertime-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/Summertime-cocktail-with-shadow-shapes-mockup.pptx.png');
+ *//*     --springtime-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/Summertime-cocktail-with-shadow-shapes-mockup.pptx.png');
 *    /* Springtime is now INLINE SVG handled by ucInsertBackground fn, so that it may be styled on the fly. 
      * /
-  --fireplace-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2025/02/New-Fireplace-Cocktails-Mockup-with-cluster-kinderblocks.pptx.png');
-	--winter-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2024/12/Winter-Cocktails-Pages-mockup.pptx-1.png');
-    --autumnal-bg-img: url('https://untouchedcocktails.com/wp-content/uploads/2024/12/Autumnal-Cocktails-Pages-mockup.pptx-1.png');
+  --fireplace-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2025/02/New-Fireplace-Cocktails-Mockup-with-cluster-kinderblocks.pptx.png');
+	--winter-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2024/12/Winter-Cocktails-Pages-mockup.pptx-1.png');
+    --autumnal-bg-img: url('http://localhost:8080/uc.com/wp-content/uploads/2024/12/Autumnal-Cocktails-Pages-mockup.pptx-1.png');
  */
 
 
@@ -2818,7 +2818,7 @@ h2.wp-block-heading.has-text-align-center {
 	/*
 	background: var(--romantic-bg-img);
 	
-	url("https://untouchedcocktails.com/wp-content/uploads/2023/12/romantic-background.png") round repeat; 
+	url("http://localhost:8080/uc.com/wp-content/uploads/2023/12/romantic-background.png") round repeat; 
 	
 	background-color: var(--romantic-bg-color);
 
